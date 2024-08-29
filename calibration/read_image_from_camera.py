@@ -3,23 +3,29 @@ from calibration import calibrate
 
 # define a video capture object
 # Use 4 for capturing USB C camera (Better one) / Use 1 for webcam
-vid = cv2.VideoCapture(0)
+vid = cv2.VideoCapture(4)
 # vid = cv2.VideoCapture(4)
+
+# width = vid.get(cv2.CAP_PROP_FRAME_WIDTH)
+# height = vid.get(cv2.CAP_PROP_FRAME_HEIGHT)
+width = vid.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+height = vid.set(cv2.CAP_PROP_FRAME_HEIGHT, 1200)
+
+# # Read the frame rate
+fps = vid.get(cv2.CAP_PROP_FPS)
+print(width, height, fps)
 
 frames = []
 
+i = 0
 while True:
-    # Capture the video frame by frame
     ret, frame = vid.read()
-
 
     # Display the resulting frame
     # cv2.imshow("frame", frame)
 
-    # Display the resulting frame
-    print("Showing img")
+    print("Showing img", frame.shape)
     cv2.imshow("frame", frame)
-    # cv2.waitKey()
 
     # the 'q' button is set as the quitting button
     key = cv2.waitKey()
@@ -27,11 +33,23 @@ while True:
         cv2.destroyAllWindows()
         break
     if key == ord("c"):
-        continue   
+        continue
     if key == ord("s"):
         print("Saved image")
         frames.append(frame)
-    # exit()
+        cv2.imwrite(f"./saved_chessboard/img{i}.png", frame)
+        # print(frame.shape)
+        # print(frame[100:110,100:110,0])
+        # cv2.imshow("frame", frame[100:300,100:300])
+        # key = cv2.waitKey()
+        # frame = cv2.imread(f"./saved_chessboard/img{i}T.png")
+
+        # print(frame.shape)
+        # print(frame[100:110,100:110,0])
+        # cv2.imshow("frame", frame[100:300,100:300])
+        # key = cv2.waitKey()
+        # exit()
+        i += 1
 
 calibrate(frames)
 
