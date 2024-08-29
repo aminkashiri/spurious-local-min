@@ -11,7 +11,7 @@ height = vid.set(cv2.CAP_PROP_FRAME_HEIGHT, 1200)
 
 # # Read the frame rate
 fps = vid.get(cv2.CAP_PROP_FPS)
-print(width, height, fps)
+# print(width, height, fps)
 
 frames = []
 
