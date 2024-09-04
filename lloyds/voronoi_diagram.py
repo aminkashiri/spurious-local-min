@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.spatial import Voronoi, voronoi_plot_2d
-from shapely.geometry import Polygon, LineString
+from shapely.geometry import Point, Polygon, LineString
 
 
 def visulizae_voronoi_partitions(vor, regions, vertices):
@@ -24,6 +24,27 @@ def sort_region(all_vertices, region):
     angles = np.arctan2(vs[:, 1] - c[1], vs[:, 0] - c[0])
     region = np.array(region)[np.argsort(angles)]
     return region
+
+
+def remove_vertices_outside_environment(vertices, new_regions, environment):
+    mapping = {}
+    index = 0
+    to_remove = []
+    for i, vertice in enumerate(vertices):
+        if environment.buffer(1e-5).contains(Point(vertice)):
+            mapping[i] = index
+            index += 1
+        else:
+            to_remove.append(i)
+
+    updated_regions = []
+    for region in new_regions:
+        updated_regions.append(list(set(region) - set(to_remove)))
+    for region in updated_regions:
+        for i in range(len(region)):
+            region[i] = mapping[region[i]]
+    vertices = [v for i, v in enumerate(vertices) if i not in to_remove]
+    return updated_regions, vertices
 
 
 def add_corners(vor, vertices, new_regions, environment):
@@ -60,19 +81,30 @@ def add_corners(vor, vertices, new_regions, environment):
 def add_new_vertices(vor, vertices, center, ridges, region_vertices, environment):
     # reconstruct a non-finite region
     print("Add new vertices for center: ", center, vor.points[center])
-    print("Vor points: ", vor.points)
-    print("Vor vertices: ", vor.vertices)
+    # print("Vor points: ", vor.points)
+    # print("Vor vertices: ", vor.vertices)
     all_points_center = vor.points.mean(axis=0)
     new_region = [v for v in region_vertices if v >= 0]
     line_lengtht = np.max(environment.bounds) - np.min(environment.bounds)
 
     for neighbor, v1, v2 in ridges:
-        print("Ridge: ", neighbor, v1, v2)
+        # print("Ridge: ", neighbor, v1, v2)
+        # print("Neighbor: ", vor.points[neighbor])
         if v2 < 0:
             v1, v2 = v2, v1
         if v1 >= 0:
             # finite ridge: already in the region
-            continue
+            # However, the vertice might still be outside the env, so we will fix that too.
+            # Note: We are not removing the vertice outside environments right now. We do it at the end. But we add new vertices needed after removing that here.
+            if environment.contains(Point(vertices[v1])):
+                if environment.contains(Point(vertices[v2])):
+                    continue
+                else:
+                    # print("Does not contain v2: ", v2)
+                    v1, v2 = v2, v1
+            else:
+                # print("Does not contain v1: ", v1)
+                pass
 
         t = vor.points[neighbor] - vor.points[center]  # tangent
         t /= np.linalg.norm(t)
@@ -87,7 +119,7 @@ def add_new_vertices(vor, vertices, center, ridges, region_vertices, environment
                 LineString([vertices[v2], far_point.tolist()])
             ).coords[1]
         except Exception as e:
-            print(e)
+            print("The vertice is outside the bounday, so not important")
             continue
 
         new_region.append(len(vertices))
@@ -113,10 +145,11 @@ def limit_voronoi_to_environment(vor, environment: Polygon):
     for center, region in enumerate(vor.point_region):
         region_vertices = vor.regions[region]
 
-        # A simple finite region
-        if all(v >= 0 for v in region_vertices):
-            new_regions.append(region_vertices)
-            continue
+        # NOTE: Removed this, to help limit the regions which were not infinite, but one vertice was outside the environment.
+        # # A simple finite region
+        # if all(v >= 0 for v in region_vertices):
+        #     new_regions.append(region_vertices)
+        #     continue
 
         new_region = add_new_vertices(
             vor, vertices, center, all_ridges[center], region_vertices, environment
@@ -125,23 +158,29 @@ def limit_voronoi_to_environment(vor, environment: Polygon):
 
     add_corners(vor, vertices, new_regions, environment)
 
+    new_regions, vertices = remove_vertices_outside_environment(
+        vertices, new_regions, environment
+    )
     for center, region in enumerate(new_regions):
         new_regions[center] = sort_region(vertices, region)
-
     return new_regions, np.asarray(vertices)
 
 
 if __name__ == "__main__":
     environment = Polygon([[0, 0], [0, 8], [5, 8], [5, 0]])
-    centers = np.array([[1, 3], [2, 7], [4, 6]])
+    centers = np.array([[1, 5], [1, 3], [2, 7], [4, 6], [2, 5], [0.1, 1], [4.8, 3.2]])
     vor = Voronoi(centers)
     # print(vor.vertices)  # Verices of voronoi partitions
     # print(vor.regions)
-    # print(vor.point_region) # Index of voronoi region for each point. Indexes start from 1, because 0 index is an empty region which I don't know why
+    # print(
+    #     vor.point_region
+    # )  # Index of voronoi region for each point. Indexes start from 1, because 0 index is an empty region which I don't know why
     # print(
     #     vor.ridge_vertices
     # )  # Start and end of each ridge. Each ridge is between two vertices, and the number indicates between which two. -1 means oneside of ridge goes to infinity.
-    # print(vor.ridge_points)  # Indicates that ridge is located between which two centerois
+    # print(
+    #     vor.ridge_points
+    # )  # Indicates that ridge is located between which two centerois
 
     fig = voronoi_plot_2d(vor)
     plt.show()
