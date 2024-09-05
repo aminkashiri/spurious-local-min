@@ -80,51 +80,62 @@ def add_corners(vor, vertices, new_regions, environment):
 
 def add_new_vertices(vor, vertices, center, ridges, region_vertices, environment):
     # reconstruct a non-finite region
-    print("Add new vertices for center: ", center, vor.points[center])
+    # print("Add new vertices for center: ", center, vor.points[center])
     # print("Vor points: ", vor.points)
     # print("Vor vertices: ", vor.vertices)
     all_points_center = vor.points.mean(axis=0)
     new_region = [v for v in region_vertices if v >= 0]
-    line_lengtht = np.max(environment.bounds) - np.min(environment.bounds)
+    # line_lengtht = np.max(environment.bounds) - np.min(environment.bounds)
+    line_lengtht = 10 * np.linalg.norm(
+        np.ptp(np.vstack((vor.vertices, vor.points)), axis=0)
+    )
 
     for neighbor, v1, v2 in ridges:
-        # print("Ridge: ", neighbor, v1, v2)
-        # print("Neighbor: ", vor.points[neighbor])
-        if v2 < 0:
-            v1, v2 = v2, v1
+        # print("Ridge: ", v1, v2)
+        # print("Center: ", center, vor.points[center])
+        # print("Neighbor: ", neighbor, vor.points[neighbor])
+        v1, v2 = sorted([v1, v2])
+        ridges_to_check = []
         if v1 >= 0:
+            contain1 = environment.contains(Point(vertices[v1]))
+            contain2 = environment.contains(Point(vertices[v2]))
             # finite ridge: already in the region
-            # However, the vertice might still be outside the env, so we will fix that too.
-            # Note: We are not removing the vertice outside environments right now. We do it at the end. But we add new vertices needed after removing that here.
-            if environment.contains(Point(vertices[v1])):
-                if environment.contains(Point(vertices[v2])):
-                    continue
-                else:
-                    # print("Does not contain v2: ", v2)
-                    v1, v2 = v2, v1
+            v1 = vor.vertices[v1]
+            v2 = vor.vertices[v2]
+            if contain1 and contain2:
+                continue
+            if not contain1 and not contain2:
+                ridges_to_check.append((v1, v2))
+                ridges_to_check.append((v2, v1))
+            elif not contain1:
+                ridges_to_check.append((v2, v1))
             else:
-                # print("Does not contain v1: ", v1)
-                pass
+                ridges_to_check.append((v1, v2))
+        elif v1 < 0:
+            v2 = vor.vertices[v2]
+            t = vor.points[neighbor] - vor.points[center]  # tangent
+            t /= np.linalg.norm(t)
+            n = np.array([-t[1], t[0]])  # normal
 
-        t = vor.points[neighbor] - vor.points[center]  # tangent
-        t /= np.linalg.norm(t)
-        n = np.array([-t[1], t[0]])  # normal
+            midpoint = vor.points[[center, neighbor]].mean(axis=0)
+            direction = np.sign(np.dot(midpoint - all_points_center, n)) * n
+            far_point = (v2 + direction * line_lengtht).tolist()
+            ridges_to_check.append((v2, far_point))
+            if not environment.contains(Point(v2)):
+                ridges_to_check.append((far_point, v2))
 
-        midpoint = vor.points[[center, neighbor]].mean(axis=0)
-        direction = np.sign(np.dot(midpoint - all_points_center, n)) * n
-        # direction = np.sign(np.dot(midpoint - vertices[v2], n)) * n
-        far_point = vertices[v2] + direction * line_lengtht
-        try:
-            new_vertice = environment.intersection(
-                LineString([vertices[v2], far_point.tolist()])
-            ).coords[1]
-        except Exception as e:
-            print("The vertice is outside the bounday, so not important")
-            continue
+        new_vertices = []
+        for v1, v2 in ridges_to_check:
+            try:
+                new_vertice = environment.intersection(LineString([v1, v2]))
+                new_vertices.append(new_vertice.coords[1])
+            except IndexError:
+                # print("The vertice is outside the bounday, so not important")
+                continue
 
-        new_region.append(len(vertices))
-        vertices.append(new_vertice)
-        print("Adding new verice: ", len(vertices), new_vertice)
+        for new_vertice in new_vertices:
+            new_region.append(len(vertices))
+            vertices.append(new_vertice)
     return new_region
 
 
@@ -167,8 +178,33 @@ def limit_voronoi_to_environment(vor, environment: Polygon):
 
 
 if __name__ == "__main__":
+    # environment = Polygon([[0, 0], [0, 120], [220, 120], [220, 0]])
     environment = Polygon([[0, 0], [0, 8], [5, 8], [5, 0]])
     centers = np.array([[1, 5], [1, 3], [2, 7], [4, 6], [2, 5], [0.1, 1], [4.8, 3.2]])
+    # centers = np.array([
+    #     [0.1,   0.1],
+    #     [104, 111],
+    #     [109, 115]
+    #     ])
+    # centers = np.array(
+    #     [
+    #         [0.1, 0.1],
+    #         [104, 111],
+    #         [109, 115],
+    #         [1, 5],
+    #         [1, 3],
+    #         [2, 7],
+    #         [4, 6],
+    #         [2, 5],
+    #         [0.1, 1],
+    #         [4.8, 3.2],
+    #     ]
+    # )
+    # centers = np.array([
+    #     [108.82026173,   2.00078604],
+    #     [104.89368992, 111.204466  ],
+    #     [109.33778995, 115.1136106 ]
+    #     ])
     vor = Voronoi(centers)
     # print(vor.vertices)  # Verices of voronoi partitions
     # print(vor.regions)
@@ -181,8 +217,7 @@ if __name__ == "__main__":
     # print(
     #     vor.ridge_points
     # )  # Indicates that ridge is located between which two centerois
-
-    fig = voronoi_plot_2d(vor)
+    voronoi_plot_2d(vor)
     plt.show()
 
     regions, vertices = limit_voronoi_to_environment(vor, environment)
