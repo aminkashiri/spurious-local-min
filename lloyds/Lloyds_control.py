@@ -55,8 +55,9 @@ def one_iteration(
     new_centroids = []
 
     for i, region in enumerate(regions):
-        print("Calculating next location for robot ", i, "= ", centroids[i])
+        # print("Calculating next location for robot ", i, "= ", centroids[i])
         partition = vertices[region]
+        # print("over partition: ", partition)
         # Can pass density function as np arrays like visualize function
         M = integrate_over_polygon(density_func, partition)
         xp = integrate_over_polygon(get_center_function(density_func), partition) / M
@@ -67,7 +68,7 @@ def one_iteration(
             / M
         )
         new_centroids.append([xp, yp])
-    print("-------------")
+    # print("-------------", time()-t)
     controls = -1 * k_prop * (centroids - np.array(new_centroids))
     new_centroids = centroids + controls * delta_t
 
@@ -88,9 +89,8 @@ def one_iteration(
     #     # color=["r", "b", "g"],
     #     scale=5,
     # )
-    print("Showing: ")
-    # plt.show()
     if show:
+        print("Showing: ")
         fig.legend()
         plt.show()
 
@@ -103,7 +103,7 @@ def one_iteration(
 
 
 def lloyds_method_continuous(
-    density_func, num_clusters, environment: Polygon, max_iterations=100, centroids=None
+    density_func, num_clusters, environment: Polygon, centroids=None, max_iterations=100
 ):
     print(environment.bounds[1])
     if centroids is None:
@@ -130,9 +130,11 @@ def lloyds_method_continuous(
 
 
 if __name__ == "__main__":
-    from examples.example1 import density_func, num_clusters, environment
+    from examples.example_extremely_bad import density_func, num_clusters, environment, centroids
+    # from examples.example1 import density_func, num_clusters, environment
+
     centroids = lloyds_method_continuous(
-        density_func, num_clusters, environment, max_iterations=20
+        density_func, num_clusters, environment, centroids, max_iterations=20
     )
 
     print("Final Centroids:")

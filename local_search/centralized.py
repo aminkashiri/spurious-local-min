@@ -62,14 +62,19 @@ def one_iteration(
     print("Iteration: ", iteration)
 
     def calculate_cost(centroids):
-        print("----------- in calculate cost, centroids: ", centroids)
+        # print("----------- in calculate cost, centroids: ", centroids)
+        # t = time()
         try:
             vor = Voronoi(centroids)
         except QhullError:
             return float('inf')
+        # print("t1: ", time()-t)
+        # t = time()
         # fig = voronoi_plot_2d(vor, env=environment)
         # plt.show()
         regions, vertices = limit_voronoi_to_environment(vor, environment)
+        # print("t2: ", time()-t)
+        # t = time()
         # visulizae_voronoi_partitions(vor, regions, vertices)
         total_cost = 0
         for i, region in enumerate(regions):
@@ -79,14 +84,15 @@ def one_iteration(
                 get_partition_cost_function(density_func, center[0], center[1]),
                 partition,
             )
+        # print("t3: ", time()-t)
         return total_cost
 
     def find_a_swap():
 
         best_cost = calculate_cost(centroids)
-        print(f"Finding a new swap. Current cost: ", best_cost)
+        # print(f"Finding a new swap. Current cost: ", best_cost)
         for i, p1 in enumerate(centroids):
-            print(f"Trying to swap center {i}, {p1}")
+            # print(f"Trying to swap center {i}, {p1}")
             for candidate in candidates:
                 if any((centroids == candidate).all(axis=1)):
                     continue
@@ -125,11 +131,8 @@ def one_iteration(
         print("Showing: ")
         fig.legend()
         plt.show()
-    if not success:
-        print("No more swap found")
-        exit()
 
-    return new_centroids
+    return success, new_centroids
     # # Check for convergence
     # if np.allclose(centroids, new_centroids):
     #     break
@@ -154,15 +157,17 @@ def one_swap(
         # centroids = np.array([[0.1, 0.1], [0.5, 0.3], [0.4, 0.8]])
 
     for iteration in range(max_iterations):
-        centroids = one_iteration(
+        success, centroids = one_iteration(
             iteration,
             centroids,
             density_func,
             environment,
             candidates,
-            show=True,
+            show=False,
             k_prop=1,
         )
+        if not success:
+            break
 
     return centroids
 
@@ -189,10 +194,11 @@ if __name__ == "__main__":
         centroids,
     )
 
-    candidates = get_candidates_set(environment, 0.1)
+    candidates = get_candidates_set(environment, 0.01)
 
     # faster_density_func= precalculate_density_func(density_func)
 
+    t = time()
     centroids = one_swap(
         density_func,
         num_clusters,
@@ -201,6 +207,7 @@ if __name__ == "__main__":
         centroids=centroids,
         max_iterations=20,
     )
+    print("Time: ", time()-t)
 
     print("Final Centroids:")
     print(centroids)
