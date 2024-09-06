@@ -26,12 +26,12 @@ def sort_region(all_vertices, region):
     return region
 
 
-def remove_vertices_outside_environment(vertices, new_regions, environment):
+def remove_vertices_outside_domain(vertices, new_regions, domain):
     mapping = {}
     index = 0
     to_remove = []
     for i, vertice in enumerate(vertices):
-        if environment.buffer(1e-5).contains(Point(vertice)):
+        if domain.buffer(1e-5).contains(Point(vertice)):
             mapping[i] = index
             index += 1
         else:
@@ -47,7 +47,7 @@ def remove_vertices_outside_environment(vertices, new_regions, environment):
     return updated_regions, vertices
 
 
-def add_corners(vor, vertices, new_regions, environment):
+def add_corners(vor, vertices, new_regions, domain):
     # Method 1 - Doesn't work for regions with more than one corner
     # new_vertice1 = all_vertices[new_region[-2]]
     # new_vertice2 = all_vertices[new_region[-1]]
@@ -68,7 +68,7 @@ def add_corners(vor, vertices, new_regions, environment):
     # new_region = sort_region(new_region)
 
     # Method 2
-    X, Y = environment.exterior.coords.xy
+    X, Y = domain.exterior.coords.xy
     corners = list(zip(X, Y))[:-1]
 
     for corner in corners:
@@ -78,14 +78,14 @@ def add_corners(vor, vertices, new_regions, environment):
         vertices.append(corner)
 
 
-def add_new_vertices(vor, vertices, center, ridges, region_vertices, environment):
+def add_new_vertices(vor, vertices, center, ridges, region_vertices, domain):
     # reconstruct a non-finite region
     # print("Add new vertices for center: ", center, vor.points[center])
     # print("Vor points: ", vor.points)
     # print("Vor vertices: ", vor.vertices)
     all_points_center = vor.points.mean(axis=0)
     new_region = [v for v in region_vertices if v >= 0]
-    # line_lengtht = np.max(environment.bounds) - np.min(environment.bounds)
+    # line_lengtht = np.max(domain.bounds) - np.min(domain.bounds)
     line_lengtht = 10 * np.linalg.norm(
         np.ptp(np.vstack((vor.vertices, vor.points)), axis=0)
     )
@@ -97,8 +97,8 @@ def add_new_vertices(vor, vertices, center, ridges, region_vertices, environment
         v1, v2 = sorted([v1, v2])
         ridges_to_check = []
         if v1 >= 0:
-            contain1 = environment.contains(Point(vertices[v1]))
-            contain2 = environment.contains(Point(vertices[v2]))
+            contain1 = domain.contains(Point(vertices[v1]))
+            contain2 = domain.contains(Point(vertices[v2]))
             # finite ridge: already in the region
             v1 = vor.vertices[v1]
             v2 = vor.vertices[v2]
@@ -121,13 +121,13 @@ def add_new_vertices(vor, vertices, center, ridges, region_vertices, environment
             direction = np.sign(np.dot(midpoint - all_points_center, n)) * n
             far_point = (v2 + direction * line_lengtht).tolist()
             ridges_to_check.append((v2, far_point))
-            if not environment.contains(Point(v2)):
+            if not domain.contains(Point(v2)):
                 ridges_to_check.append((far_point, v2))
 
         new_vertices = []
         for v1, v2 in ridges_to_check:
             try:
-                new_vertice = environment.intersection(LineString([v1, v2]))
+                new_vertice = domain.intersection(LineString([v1, v2]))
                 new_vertices.append(new_vertice.coords[1])
             except IndexError:
                 # print("The vertice is outside the bounday, so not important")
@@ -139,7 +139,7 @@ def add_new_vertices(vor, vertices, center, ridges, region_vertices, environment
     return new_region
 
 
-def limit_voronoi_to_environment(vor, environment: Polygon):
+def limit_voronoi_to_domain(vor, domain: Polygon):
     if vor.points.shape[1] != 2:
         raise ValueError("Requires 2D input")
 
@@ -156,21 +156,21 @@ def limit_voronoi_to_environment(vor, environment: Polygon):
     for center, region in enumerate(vor.point_region):
         region_vertices = vor.regions[region]
 
-        # NOTE: Removed this, to help limit the regions which were not infinite, but one vertice was outside the environment.
+        # NOTE: Removed this, to help limit the regions which were not infinite, but one vertice was outside the domain.
         # # A simple finite region
         # if all(v >= 0 for v in region_vertices):
         #     new_regions.append(region_vertices)
         #     continue
 
         new_region = add_new_vertices(
-            vor, vertices, center, all_ridges[center], region_vertices, environment
+            vor, vertices, center, all_ridges[center], region_vertices, domain
         )
         new_regions.append(new_region)
 
-    add_corners(vor, vertices, new_regions, environment)
+    add_corners(vor, vertices, new_regions, domain)
 
-    new_regions, vertices = remove_vertices_outside_environment(
-        vertices, new_regions, environment
+    new_regions, vertices = remove_vertices_outside_domain(
+        vertices, new_regions, domain
     )
     for center, region in enumerate(new_regions):
         new_regions[center] = sort_region(vertices, region)
@@ -178,8 +178,8 @@ def limit_voronoi_to_environment(vor, environment: Polygon):
 
 
 if __name__ == "__main__":
-    # environment = Polygon([[0, 0], [0, 120], [220, 120], [220, 0]])
-    environment = Polygon([[0, 0], [0, 8], [5, 8], [5, 0]])
+    # domain = Polygon([[0, 0], [0, 120], [220, 120], [220, 0]])
+    domain = Polygon([[0, 0], [0, 8], [5, 8], [5, 0]])
     centers = np.array([[1, 5], [1, 3], [2, 7], [4, 6], [2, 5], [0.1, 1], [4.8, 3.2]])
     # centers = np.array([
     #     [0.1,   0.1],
@@ -220,6 +220,6 @@ if __name__ == "__main__":
     voronoi_plot_2d(vor)
     plt.show()
 
-    regions, vertices = limit_voronoi_to_environment(vor, environment)
+    regions, vertices = limit_voronoi_to_domain(vor, domain)
 
     visulizae_voronoi_partitions(vor, regions, vertices)

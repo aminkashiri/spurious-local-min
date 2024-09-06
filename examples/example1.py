@@ -28,14 +28,14 @@ def density_func(y, x):
 min_x, max_x = 0, 3
 min_y, max_y = 0, 4
 
-environment = Polygon(
+domain = Polygon(
     [[min_x, min_y], [min_x, max_y], [max_x, max_y], [max_x, min_y]]
 )
 num_clusters = 4
 
 if __name__ == "__main__":
     centroids = lloyds_method_continuous(
-        density_func, num_clusters, environment, max_iterations=20
+        density_func, num_clusters, domain, max_iterations=20
     )
 
     print("Final Centroids:")

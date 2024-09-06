@@ -20,7 +20,7 @@ from lloyds.visualization import (
     voronoi_plot_2d,
 )
 from lloyds.voronoi_diagram import (
-    limit_voronoi_to_environment,
+    limit_voronoi_to_domain,
     visulizae_voronoi_partitions,
 )
 
@@ -52,7 +52,7 @@ def one_iteration(
     iteration,
     centroids,
     density_func,
-    environment,
+    domain,
     candidates,
     delta_t=1,
     k_prop=0.2,
@@ -67,12 +67,12 @@ def one_iteration(
         try:
             vor = Voronoi(centroids)
         except QhullError:
-            return float('inf')
+            return float("inf")
         # print("t1: ", time()-t)
         # t = time()
-        # fig = voronoi_plot_2d(vor, env=environment)
+        # fig = voronoi_plot_2d(vor, env=domain)
         # plt.show()
-        regions, vertices = limit_voronoi_to_environment(vor, environment)
+        regions, vertices = limit_voronoi_to_domain(vor, domain)
         # print("t2: ", time()-t)
         # t = time()
         # visulizae_voronoi_partitions(vor, regions, vertices)
@@ -109,7 +109,6 @@ def one_iteration(
 
     success, cost, new_centroids = find_a_swap()
 
-
     # controls = -1 * k_prop * (centroids - np.array(new_centroids))
     # new_centroids = centroids + controls * delta_t
 
@@ -117,10 +116,10 @@ def one_iteration(
         if ax is None:
             fig, ax = plt.subplots()
         vor = Voronoi(centroids)
-        regions, vertices = limit_voronoi_to_environment(vor, environment)
-        voronoi_plot_2d(vor, ax, environment)
+        regions, vertices = limit_voronoi_to_domain(vor, domain)
+        voronoi_plot_2d(vor, ax, domain)
         # visulizae_voronoi_partitions(vor, regions, vertices)
-        visualize_density_function(density_func, environment, ax=ax, show=False)
+        visualize_density_function(density_func, domain, ax=ax, show=False)
         ax.scatter(
             new_centroids[:, 0],
             new_centroids[:, 1],
@@ -143,15 +142,15 @@ def one_iteration(
 def one_swap(
     density_func,
     num_clusters,
-    environment: Polygon,
+    domain: Polygon,
     candidates,
     max_iterations=100,
     centroids=None,
 ):
-    print(environment.bounds[1])
+    print(domain.bounds[1])
     if centroids is None:
         centroids = np.random.uniform(
-            environment.bounds[:2], environment.bounds[2:], size=(num_clusters, 2)
+            domain.bounds[:2], domain.bounds[2:], size=(num_clusters, 2)
         )
         print(centroids)
         # centroids = np.array([[0.1, 0.1], [0.5, 0.3], [0.4, 0.8]])
@@ -161,7 +160,7 @@ def one_swap(
             iteration,
             centroids,
             density_func,
-            environment,
+            domain,
             candidates,
             show=False,
             k_prop=1,
@@ -190,11 +189,11 @@ if __name__ == "__main__":
     from examples.example_extremely_bad import (
         density_func,
         num_clusters,
-        environment,
+        domain,
         centroids,
     )
 
-    candidates = get_candidates_set(environment, 0.01)
+    candidates = get_candidates_set(domain, 0.01)
 
     # faster_density_func= precalculate_density_func(density_func)
 
@@ -202,12 +201,12 @@ if __name__ == "__main__":
     centroids = one_swap(
         density_func,
         num_clusters,
-        environment,
+        domain,
         candidates,
         centroids=centroids,
         max_iterations=20,
     )
-    print("Time: ", time()-t)
+    print("Time: ", time() - t)
 
     print("Final Centroids:")
     print(centroids)

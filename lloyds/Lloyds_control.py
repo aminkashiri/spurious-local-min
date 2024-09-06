@@ -14,7 +14,7 @@ from lloyds.visualization import (
     voronoi_plot_2d,
 )
 from lloyds.voronoi_diagram import (
-    limit_voronoi_to_environment,
+    limit_voronoi_to_domain,
     visulizae_voronoi_partitions,
 )
 
@@ -39,7 +39,7 @@ def one_iteration(
     iteration,
     centroids,
     density_func,
-    environment,
+    domain,
     delta_t=1,
     k_prop=0.2,
     ax=None,
@@ -50,7 +50,7 @@ def one_iteration(
         fig, ax = plt.subplots()
 
     vor = Voronoi(centroids)
-    regions, vertices = limit_voronoi_to_environment(vor, environment)
+    regions, vertices = limit_voronoi_to_domain(vor, domain)
 
     new_centroids = []
 
@@ -72,8 +72,8 @@ def one_iteration(
     controls = -1 * k_prop * (centroids - np.array(new_centroids))
     new_centroids = centroids + controls * delta_t
 
-    voronoi_plot_2d(vor, ax, environment)
-    visualize_density_function(density_func, environment, ax=ax, show=False)
+    voronoi_plot_2d(vor, ax, domain)
+    visualize_density_function(density_func, domain, ax=ax, show=False)
     ax.scatter(
         new_centroids[:, 0],
         new_centroids[:, 1],
@@ -103,12 +103,12 @@ def one_iteration(
 
 
 def lloyds_method_continuous(
-    density_func, num_clusters, environment: Polygon, centroids=None, max_iterations=100
+    density_func, num_clusters, domain: Polygon, centroids=None, max_iterations=100
 ):
-    print(environment.bounds[1])
+    print(domain.bounds[1])
     if centroids is None:
         centroids = np.random.uniform(
-            environment.bounds[:2], environment.bounds[2:], size=(num_clusters, 2)
+            domain.bounds[:2], domain.bounds[2:], size=(num_clusters, 2)
         )
         print(centroids)
         # centroids = np.array([[0.1, 0.1], [0.5, 0.3], [0.4, 0.8]])
@@ -118,23 +118,23 @@ def lloyds_method_continuous(
         #     iteration,
         #     robots,
         #     density_func,
-        #     environment,
+        #     domain,
         #     delta_t=1 / time_discretization,
         #     k_prop=5,
         # )
         centroids = one_iteration(
-            iteration, centroids, density_func, environment, show=True, k_prop=1
+            iteration, centroids, density_func, domain, show=True, k_prop=1
         )
 
     return centroids
 
 
 if __name__ == "__main__":
-    from examples.example_extremely_bad import density_func, num_clusters, environment, centroids
-    # from examples.example1 import density_func, num_clusters, environment
+    from examples.example_extremely_bad import density_func, num_clusters, domain, centroids
+    # from examples.example1 import density_func, num_clusters, domain
 
     centroids = lloyds_method_continuous(
-        density_func, num_clusters, environment, centroids, max_iterations=20
+        density_func, num_clusters, domain, centroids, max_iterations=20
     )
 
     print("Final Centroids:")

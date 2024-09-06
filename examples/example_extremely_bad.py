@@ -60,7 +60,7 @@ pdf4 = create_ball_density(2 * (a + c), 0, sigma)
 min_x, max_x = 0 - sigma - margin, 2 * a + 2 * c + sigma + margin
 min_y, max_y = 0 - sigma - margin, a + 2 * sigma + margin
 
-environment = Polygon([[min_x, min_y], [min_x, max_y], [max_x, max_y], [max_x, min_y]])
+domain = Polygon([[min_x, min_y], [min_x, max_y], [max_x, max_y], [max_x, min_y]])
 num_clusters = 4
 
 # e = np.random.normal(0, 5)
@@ -70,7 +70,7 @@ centroids = np.array([[a, 0], [a, a], [a, a + 2 * c]]) + np.random.normal(0, noi
 
 if __name__ == "__main__":
     centroids = lloyds_method_continuous(
-        density_func, num_clusters, environment, max_iterations=20, centroids=centroids
+        density_func, num_clusters, domain, max_iterations=20, centroids=centroids
     )
 
     print("Final Centroids:")
