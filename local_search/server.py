@@ -10,15 +10,28 @@ from time import time
 import cv2
 from localization.localize import localize_fast
 
-rid_to_arucoid = {0: 2}
+rid_to_arucoid = {0: 0}
 
 vid = cv2.VideoCapture(4)
 
 width = vid.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
 height = vid.set(cv2.CAP_PROP_FRAME_HEIGHT, 1200)
 fps = vid.get(cv2.CAP_PROP_FPS)
-for i in range(10):
-    vid.read()
+
+
+camera_lock = threading.Lock()
+
+
+def read():
+    while True:
+        with camera_lock:
+            ret = vid.grab()
+        if not ret:
+            break
+
+
+reader_thread = threading.Thread(target=read, daemon=True)
+reader_thread.start()
 
 
 class RobotHandler(threading.Thread):
@@ -54,7 +67,7 @@ class RobotHandler(threading.Thread):
             self.socket.send(json.dumps(response).encode())
 
     def get_location(self):
-        ret, frame = vid.read()
+        ret, frame = vid.retrieve()
         locations, headings = localize_fast(frame)
         return locations[self.aruco_id], headings[self.aruco_id]
 

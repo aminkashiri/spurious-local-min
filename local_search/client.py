@@ -1,14 +1,20 @@
-import threading
-import socket
+import sys
+import math
 import json
-from time import time
-from time import sleep
+import socket
 import errno
 
-import sys
-
 sys.path.append("/usr/local/lib")
-# from rollereye import *
+from rollereye import *
+
+
+def my_print(*args):
+    args = list(args)
+    sys.stdout = sys.__stdout__
+    while len(args) < 5:
+        args.append(None)
+    print(args[0], args[1], args[2], args[3], args[4])
+    sys.stdout = open(os.devnull, "w")
 
 
 class Moorebot:
@@ -38,7 +44,7 @@ class Moorebot:
                 err = e.args[0]
                 if err == errno.EAGAIN or err == errno.EWOULDBLOCK:
                     if blocking:
-                        sleep(0.01)
+                        time.sleep(0.01)
                         continue
                     else:
                         return None
@@ -47,25 +53,44 @@ class Moorebot:
 
     def move_to(self, dst):
         # TODO: Maybe read from message in between, to make sure you are not exitted
-        print("Moving to ", dst)
+        my_print("Moving to ", dst)
         while True:
             message = {"type": "pose"}
-            t = time()
+            t = time.time()
             self.send_msg(message)
             response = self.read_msg(blocking=True)
-            print(
+            my_print(
                 "Received response from server: {}, with a delay of {}".format(
-                    response, time() - t
+                    response, time.time() - t
                 )
             )
             xy = response["xy"]
-            # rollereye.
+            heading = response["heading"]
+
+            distance = math.sqrt((dst[1] - xy[1]) ** 2 + (dst[0] - xy[0]) ** 2)
+            if distance < 0.02:
+                break
+
+            direction = (
+                math.atan2(dst[1] - xy[1], dst[0] - xy[0]) / math.pi * 180
+            )  # -180 < dir < 180
+            if direction < 0:
+                direction += 360
+            direction -= heading
+            if direction < 0:
+                direction += 360
+
+            Kp = 10
+            control_speed = min(Kp * distance, 1)
+            my_print("control is: ", control_speed, direction)
+            rollereye.set_translate_4(direction, control_speed)
 
     def response_query(self, query):
         pass
 
     def run(self):
-        # rollereye.start()
+        rollereye.start()
+        rollereye.timerStart()
         while True:
             server_message = self.read_msg()
             if not server_message is None:
@@ -79,15 +104,17 @@ class Moorebot:
                         self.response_query(server_message)
 
             if not self.current_rid == self.rid:
-                print("Not my turn")
-                sleep(1)
+                my_print("Not my turn")
+                time.sleep(1)
                 continue
 
             self.move_to((1, 1))
+            self.exit()
+            return
 
     def exit(self):
         # rollereye.handle_exception(e.__class__.__name__ + ": " + e.message)
-        # rollereye.stop()
+        rollereye.stop()
         self.socket.close()  # close the connection
 
 
@@ -103,7 +130,10 @@ def client_program():
 
     moorebot.wait_for_start()
 
-    moorebot.run()
+    try:
+        moorebot.run()
+    except:
+        pass
     moorebot.exit()
 
 
