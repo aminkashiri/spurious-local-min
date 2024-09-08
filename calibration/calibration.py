@@ -1,8 +1,8 @@
-import numpy as np
-import cv2 as cv
+import cv2
 import glob
+import numpy as np
 
-criteria = (cv.TERM_CRITERIA_EPS + cv.TERM_CRITERIA_MAX_ITER, 30, 0.001)
+criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
 
 chessboard_x = 8
 chessboard_y = 6
@@ -23,14 +23,18 @@ def calibrate(frames):
 
     for img in frames:
         gray = cv.cvtColor(img, cv.COLOR_BGR2GRAY)
-        ret, corners = cv.findChessboardCorners(gray, (chessboard_x, chessboard_y), None)
+        ret, corners = cv.findChessboardCorners(
+            gray, (chessboard_x, chessboard_y), None
+        )
         print("corners: ", not corners is None)
         # print("corners: ", corners)
 
         # If I could find chess board pattern
         if ret == True:
             all_landmarks.append(landmarks)
-            accurate_corners = cv.cornerSubPix(gray, corners, (3, 3), (-1, -1), criteria)
+            accurate_corners = cv.cornerSubPix(
+                gray, corners, (3, 3), (-1, -1), criteria
+            )
             # accurate_corners = corners
             projected_points.append(accurate_corners)
             # cv.drawChessboardCorners(
@@ -54,15 +58,47 @@ def calibrate(frames):
     all_errors = []
     for i in range(len(projected_points)):
         imgpoints2, _ = cv.projectPoints(landmarks, rvecs[i], tvecs[i], K, dist)
-        error = cv.norm(projected_points[i], imgpoints2, cv.NORM_L2)/len(imgpoints2)
+        error = cv.norm(projected_points[i], imgpoints2, cv.NORM_L2) / len(imgpoints2)
         mean_error += error
         all_errors.append(error)
-    
-    print( "total error: {}".format(mean_error/len(projected_points)) )
+
+    print("total error: {}".format(mean_error / len(projected_points)))
 
     cv.destroyAllWindows()
 
 
-# if __name__ == "__main__":
-#     img = cv.imread("chessboard2.png")
-#     calibrate(img)
+if __name__ == "__main__":
+    FILE = True
+    frames = []
+    if FILE:
+        max_img = 15
+        for i, f in enumerate(glob("./saved_chessboard/*.png")):
+            print("f: ", f)
+            frame = cv2.imread(f)
+            frames.append(frame)
+    else:  # Camera
+        vid = cv2.VideoCapture(4)
+        width = vid.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+        height = vid.set(cv2.CAP_PROP_FRAME_HEIGHT, 1200)
+        fps = vid.get(cv2.CAP_PROP_FPS)
+
+        i = 0
+        while True:
+            ret, frame = vid.read()
+            print("Showing img", frame.shape)
+            cv2.imshow("frame", frame)
+
+            key = cv2.waitKey()
+            if key == ord("q"):
+                cv2.destroyAllWindows()
+                break
+            if key == ord("c"):
+                continue
+            if key == ord("s"):
+                print("Saved image")
+                frames.append(frame)
+                cv2.imwrite(f"./saved_chessboard/img{i}.png", frame)
+                i += 1
+        vid.release()
+
+    calibrate(frames)
