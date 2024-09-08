@@ -1,24 +1,81 @@
+import threading
 import socket
+import json
+from time import time
+from time import sleep
+import errno
+
+import sys
+
+sys.path.append("/usr/local/lib")
+# from rollereye import *
+
+
+def read_msg(socket, blocking=True):
+    while True:
+        try:
+            server_message = socket.recv(1024).decode()
+            server_message = json.loads(server_message)
+            return server_message
+        except socket.error as e:
+            err = e.args[0]
+            if err == errno.EAGAIN or err == errno.EWOULDBLOCK:
+                if blocking:
+                    sleep(0.1)
+                    continue
+                else:
+                    return None
+            else:
+                raise e
+
+
+def move_to(client_socket, dst):
+    # TODO: Maybe read from message in between, to make sure you are not exitted
+    while True:
+        message = {"rid": 0, "type": "pose"}
+        t = time()
+        client_socket.send(json.dumps(message).encode())
+        response = read_msg(socket, blocking=True)
+        print(f"Received response from server: {response}, with a delay of {time()-t}")
+        # rollereye.
+
 
 def client_program():
-    host = socket.gethostname()  # as both code is running on same pc
-    port = 5000  # socket server port number
+    SERVER_IP = socket.gethostname()
+    SERVER_PORT = 5000
+    current_rid = 0
 
-    client_socket = socket.socket()  # instantiate
-    client_socket.connect((host, port))  # connect to the server
+    client_socket = socket.socket()
+    client_socket.connect((SERVER_IP, SERVER_PORT))
+    client_socket.setblocking(False)
 
-    message = input(" -> ")  # take input
+    rid = read_msg(client_socket, blocking=True)["rid"]
 
-    while message.lower().strip() != 'bye':
-        client_socket.send(message.encode())  # send message
-        data = client_socket.recv(1024).decode()  # receive response
+    server_message = read_msg(client_socket, blocking=True)
+    if not server_message["type"] == "start":
+        print("Expected start, but not received, exitting.")
+        exit()
 
-        print('Received from server: ' + data)  # show in terminal
+    while True:
+        if not current_rid == rid:
+            sleep(0.1)
+            continue
 
-        message = input(" -> ")  # again take input
+        move_to(socket, (1, 1))
+        # server_message["type"] == "exit":
+        #     moorebot_thread.exit = True
+        #     moorebot_thread.join()
+        #     break
+        # sleep(0.1)
+        # if not start_algorithm:
+        #     sleep(0.1)
+        #     continue
+        # print("msg was: ", server_message)
 
+    # rollereye.handle_exception(e.__class__.__name__ + ": " + e.message)
+    # rollereye.stop()
     client_socket.close()  # close the connection
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     client_program()

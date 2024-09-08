@@ -1,51 +1,90 @@
 import socket
 import threading
+import json
 from time import sleep
+from time import time
 
-rid_to_arucoid = {
-    0:0,
-    1:1,
-    2:2
-}
+rid_to_arucoid = {0: 0, 1: 1, 2: 2}
 
-def handle_robot(conn, address):
-    # receive data stream. it won't accept data packet greater than 1024 bytes
-    while True:
-        data = conn.recv(1024).decode()
-        if not data:
-            # if data is not received break
-            sleep(0.1)
+
+class RobotHandler(threading.Thread):
+    def __init__(self, socket) -> None:
+        super(RobotHandler, self).__init__()
+        self.socket = socket
+        self.exit = False
+
+    def stop(self):
+        self.exit = True
+
+    def run(self):
+        while True:
+            if self.exit:
+                exit()
+            sleep(1)
             continue
-        print("from connected user: " + str(data))
-        data = input(" -> ")
-        conn.send(data.encode())  # send data to the client
+            message = self.socket.recv(1024).decode()
+            if not message:
+                sleep(0.1)
+                continue
+            message = json.loads(message)
+
+            message_type = message["type"]
+            print(f"A request from robot: {message['rid']}")
+
+            response = {}
+            if message_type == "pose":
+                response["location"] = [0, 0]
+                response["heading"] = 1.5
+                response["time"] = time()
+
+            socket.send(json.dumps(response).encode())
 
 
 def server_program():
-    # get the hostname
+    robot_handlers = []
+
+
     host = socket.gethostname()
-    port = 5000  # initiate port no above 1024
+    port = 5000
 
     server_socket = socket.socket()  # get instance
+    server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     # look closely. The bind() function takes tuple as argument
     server_socket.bind((host, port))  # bind host address and port together
 
     server_socket.listen(2)
     while True:
         # configure how many client the server can listen simultaneously
-        conn, address = server_socket.accept()  # accept new connection
-        print(f"Connection from: {str(address)}, starting a new thread")
-        thread = threading.Thread(
-            target=handle_robot,
-            args=(
-                conn,
-                address,
-            ),
-            daemon=True,
-        )
-        thread.start()
+        try:
+            client_socket, address = server_socket.accept()  # accept new connection
+        except:
+            print("Not accepting new clients anymore")
+            break
 
-    # conn.close()  # close the connection
+        print(f"Connection from: {str(address)}, starting a new thread")
+        # TODO: Check if I should somehow make this daemon
+        robot_handler = RobotHandler(client_socket)
+        robot_handlers.append(robot_handler)
+        robot_handler.start()
+        client_socket.send(json.dumps({"rid": len(robot_handlers)-1}).encode())
+
+    while True:
+        try:
+            command = input("Give command -> ")
+        except:
+            break
+        if command == "exit" or command == "start":
+            for robot_handler in robot_handlers:
+                robot_handler.socket.send(json.dumps({"type": command}).encode())
+            if command == "exit":
+                break
+
+    print("Closing sockets")
+    server_socket.close()  # close the connection
+    for robot_handler in robot_handlers:
+        robot_handler.socket.close()
+        robot_handler.stop()
+        robot_handler.join()
 
 
 if __name__ == "__main__":
