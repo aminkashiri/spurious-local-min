@@ -1,8 +1,9 @@
-import json
 import cv2
+import json
 import numpy as np
+from pathlib import Path
 
-with open("camera.json", "r") as json_file:
+with open(str(Path(__file__).absolute().parent / "camera.json"), "r") as json_file:
     camera_data = json.load(json_file)
 dist = np.array(camera_data["dist"])
 mtx = np.array(camera_data["mtx"])
@@ -11,6 +12,31 @@ origin_R = cv2.Rodrigues(origin_rvec)[0]
 origin_tvec = np.array(camera_data["origin_tvec"]).reshape(3, 1)
 
 landmarks = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]) * 0.2
+
+
+def localize_fast(frame):
+
+    dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    parameters = cv2.aruco.DetectorParameters()
+    detector = cv2.aruco.ArucoDetector(dictionary, parameters)
+    (corners, ids, rejected) = detector.detectMarkers(frame)
+
+    if len(corners) == 0:
+        print("Did not found corners")
+        exit()
+
+    locations = []
+    for i in range(len(ids)):
+        nada, rvec, tvec = cv2.solvePnP(landmarks, corners[i], mtx, dist)
+        # cv2.drawFrameAxes(frame, mtx, dist, rvec, tvec, 0.2)
+
+        R = cv2.Rodrigues(rvec)[0]
+        camera_frame_coord = R @ landmarks[0].reshape(3, 1) + tvec
+
+        location = np.linalg.inv(origin_R) @ (camera_frame_coord - origin_tvec)
+        locations.append(location)
+
+    return locations
 
 
 def localize(frame):
@@ -34,6 +60,8 @@ def localize(frame):
         print("Did not found corners")
         exit()
 
+    locations = []
+
     if drawaxes:
         for i in range(len(ids)):
             nada, rvec, tvec = cv2.solvePnP(landmarks, corners[i], mtx, dist)
@@ -43,6 +71,7 @@ def localize(frame):
             camera_frame_coord = R @ landmarks[0].reshape(3, 1) + tvec
 
             location = np.linalg.inv(origin_R) @ (camera_frame_coord - origin_tvec)
+            locations.append(location)
 
     ids = ids.flatten()
     cv2.aruco.drawDetectedMarkers(frame, corners, ids)
