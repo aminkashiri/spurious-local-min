@@ -13,8 +13,8 @@ def visulizae_voronoi_partitions(vor, regions, vertices):
     plt.plot(vor.points[:, 0], vor.points[:, 1], "ko")
     plt.axis("equal")
 
-    plt.savefig("output.png")
-    plt.show()
+    # plt.savefig("output.png")
+    # plt.show()
 
 
 def sort_region(all_vertices, region):

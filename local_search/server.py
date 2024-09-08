@@ -1,16 +1,29 @@
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).absolute().parent.parent))
 import socket
 import threading
 import json
 from time import sleep
 from time import time
+import cv2
+from localization.localize import fast_localize as localize
 
-rid_to_arucoid = {0: 0, 1: 1, 2: 2}
+vid = cv2.VideoCapture(4)
+
+width = vid.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+height = vid.set(cv2.CAP_PROP_FRAME_HEIGHT, 1200)
+fps = vid.get(cv2.CAP_PROP_FPS)
+for i in range(10):
+    vid.read()
 
 
 class RobotHandler(threading.Thread):
-    def __init__(self, socket) -> None:
+    def __init__(self, socket, rid) -> None:
         super(RobotHandler, self).__init__()
         self.socket = socket
+        self.rid = rid
         self.exit = False
 
     def stop(self):
@@ -20,31 +33,34 @@ class RobotHandler(threading.Thread):
         while True:
             if self.exit:
                 exit()
-            sleep(1)
-            continue
+
             message = self.socket.recv(1024).decode()
             if not message:
-                sleep(0.1)
-                continue
+                print("EXITING ROBOT HANDLER.")
+                exit()
             message = json.loads(message)
 
             message_type = message["type"]
-            print(f"A request from robot: {message['rid']}")
+            # print(f"A request from robot: {message['rid']}")
 
             response = {}
             if message_type == "pose":
-                response["location"] = [0, 0]
-                response["heading"] = 1.5
+                response["xy"], response["heading"] = self.get_location()
                 response["time"] = time()
 
-            socket.send(json.dumps(response).encode())
+            self.socket.send(json.dumps(response).encode())
+
+    def get_location(self):
+        ret, frame = vid.read()
+        pose = localize(frame)
+        return pose[self.rid][:2].tolist(), None
 
 
 def server_program():
     robot_handlers = []
 
-
-    host = socket.gethostname()
+    # host = socket.gethostname()
+    host = "0.0.0.0"
     port = 5000
 
     server_socket = socket.socket()  # get instance
@@ -63,10 +79,10 @@ def server_program():
 
         print(f"Connection from: {str(address)}, starting a new thread")
         # TODO: Check if I should somehow make this daemon
-        robot_handler = RobotHandler(client_socket)
+        robot_handler = RobotHandler(client_socket, len(robot_handlers))
         robot_handlers.append(robot_handler)
         robot_handler.start()
-        client_socket.send(json.dumps({"rid": len(robot_handlers)-1}).encode())
+        client_socket.send(json.dumps({"rid": len(robot_handlers) - 1}).encode())
 
     while True:
         try:
