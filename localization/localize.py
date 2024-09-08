@@ -1,6 +1,7 @@
 import cv2
 import json
 import numpy as np
+from math import atan2, pi
 from pathlib import Path
 
 with open(str(Path(__file__).absolute().parent / "camera.json"), "r") as json_file:
@@ -14,29 +15,41 @@ origin_tvec = np.array(camera_data["origin_tvec"]).reshape(3, 1)
 landmarks = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]) * 0.2
 
 
+def convert_coord(x, rvec, tvec):
+    R = cv2.Rodrigues(rvec)[0]
+    camera_frame_coord = R @ x.reshape(3, 1) + tvec
+    return np.linalg.inv(origin_R) @ (camera_frame_coord - origin_tvec)
+
+
 def localize_fast(frame):
 
     dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
     parameters = cv2.aruco.DetectorParameters()
     detector = cv2.aruco.ArucoDetector(dictionary, parameters)
     (corners, ids, rejected) = detector.detectMarkers(frame)
+    ids = list(map(lambda x: int(x), ids.flatten()))
 
     if len(corners) == 0:
         print("Did not found corners")
         exit()
 
-    locations = []
+    locations = {}
+    headings = {}
     for i in range(len(ids)):
         nada, rvec, tvec = cv2.solvePnP(landmarks, corners[i], mtx, dist)
         # cv2.drawFrameAxes(frame, mtx, dist, rvec, tvec, 0.2)
 
-        R = cv2.Rodrigues(rvec)[0]
-        camera_frame_coord = R @ landmarks[0].reshape(3, 1) + tvec
+        x0 = convert_coord(landmarks[0], rvec, tvec)
+        x1 = convert_coord(landmarks[1], rvec, tvec)
+        v = (x1 - x0)[:2].flatten()
+        theta = atan2(v[1], v[0]) / pi * 180
+        if theta < 0:
+            theta += 360
 
-        location = np.linalg.inv(origin_R) @ (camera_frame_coord - origin_tvec)
-        locations.append(location)
+        locations[ids[i]] = x0.flatten().tolist()[:2]
+        headings[ids[i]] = theta
 
-    return locations
+    return locations, headings
 
 
 def localize(frame):
@@ -103,7 +116,7 @@ if __name__ == "__main__":
         if key == ord("c"):
             continue
         if key == ord("l"):
-            localize(frame)
-
+            # localize(frame)
+            print(localize_fast(frame))
 
     vid.release()

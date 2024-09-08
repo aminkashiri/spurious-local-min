@@ -8,7 +8,9 @@ import json
 from time import sleep
 from time import time
 import cv2
-from localization.localize import fast_localize as localize
+from localization.localize import localize_fast
+
+rid_to_arucoid = {0: 2}
 
 vid = cv2.VideoCapture(4)
 
@@ -24,6 +26,7 @@ class RobotHandler(threading.Thread):
         super(RobotHandler, self).__init__()
         self.socket = socket
         self.rid = rid
+        self.aruco_id = rid_to_arucoid[rid]
         self.exit = False
 
     def stop(self):
@@ -52,8 +55,8 @@ class RobotHandler(threading.Thread):
 
     def get_location(self):
         ret, frame = vid.read()
-        pose = localize(frame)
-        return pose[self.rid][:2].tolist(), None
+        locations, headings = localize_fast(frame)
+        return locations[self.aruco_id], headings[self.aruco_id]
 
 
 def server_program():
