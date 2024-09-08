@@ -27,11 +27,11 @@ def localize_fast(frame):
     parameters = cv2.aruco.DetectorParameters()
     detector = cv2.aruco.ArucoDetector(dictionary, parameters)
     (corners, ids, rejected) = detector.detectMarkers(frame)
-    ids = list(map(lambda x: int(x), ids.flatten()))
-
     if len(corners) == 0:
         print("Did not found corners")
         exit()
+    ids = list(map(lambda x: int(x), ids.flatten()))
+
 
     locations = {}
     headings = {}
@@ -40,8 +40,8 @@ def localize_fast(frame):
         # cv2.drawFrameAxes(frame, mtx, dist, rvec, tvec, 0.2)
 
         x0 = convert_coord(landmarks[0], rvec, tvec)
-        x1 = convert_coord(landmarks[1], rvec, tvec)
-        v = (x1 - x0)[:2].flatten()
+        x1 = convert_coord(landmarks[3], rvec, tvec)
+        v = (x0 - x1)[:2].flatten()
         theta = atan2(v[1], v[0]) / pi * 180
         if theta < 0:
             theta += 360
