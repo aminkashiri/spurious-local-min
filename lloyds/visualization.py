@@ -137,7 +137,7 @@ def voronoi_plot_2d(vor, ax=None, env=None, **kw):
 
 
 import numpy as np
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
 
 
 def visualize_density_function(

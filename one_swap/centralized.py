@@ -1,16 +1,17 @@
 import sys
+# from pathlib import Path
 from pathlib import Path
 import scipy.spatial
-from tqdm import tqdm
+# from tqdm import tqdm
 from time import time
-from scipy.spatial._qhull import QhullError
+# from scipy.spatial._qhull import QhullError
 
 # from scipy.spatial import Voronoi, voronoi_plot_2d
 
 sys.path.append(str(Path(__file__).absolute().parent.parent))
 
 import numpy as np
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
 from scipy.spatial import Voronoi
 from shapely.geometry import Polygon
 
@@ -66,7 +67,11 @@ def one_iteration(
         # t = time()
         try:
             vor = Voronoi(centroids)
-        except QhullError:
+        # TODO: Except only works in python3. Have to find a better way to handle this in python2. 
+        #! Warning: The code is note working properly using the changed line. It might cause errrors.
+        # except QhullError:
+        except Exception as e:
+            # print(e)
             return float("inf")
         # print("t1: ", time()-t)
         # t = time()
@@ -102,7 +107,9 @@ def one_iteration(
                 cost = calculate_cost(centroids_copy)
                 if cost < best_cost:
                     print(
-                        f"Found a swap that decreases the cost from {best_cost} to {cost}"
+                        "Found a swap that decreases the cost from {} to {}".format(
+                            best_cost, cost
+                        )
                     )
                     return True, cost, centroids_copy
         return False, best_cost, centroids
@@ -125,7 +132,7 @@ def one_iteration(
             new_centroids[:, 1],
             c="blue",
             marker="x",
-            label=f"Iteration {iteration + 1}",
+            label="Iteration {}".format(iteration + 1),
         )
         print("Showing: ")
         fig.legend()
@@ -142,7 +149,7 @@ def one_iteration(
 def one_swap(
     density_func,
     num_clusters,
-    domain: Polygon,
+    domain,
     candidates,
     max_iterations=100,
     centroids=None,

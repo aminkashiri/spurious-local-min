@@ -1,5 +1,5 @@
 import numpy as np
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
 from scipy.spatial import Voronoi, voronoi_plot_2d
 from shapely.geometry import Point, Polygon, LineString
 
@@ -139,7 +139,7 @@ def add_new_vertices(vor, vertices, center, ridges, region_vertices, domain):
     return new_region
 
 
-def limit_voronoi_to_domain(vor, domain: Polygon):
+def limit_voronoi_to_domain(vor, domain):
     if vor.points.shape[1] != 2:
         raise ValueError("Requires 2D input")
 

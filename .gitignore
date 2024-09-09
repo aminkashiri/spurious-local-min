@@ -2,6 +2,7 @@
 .venv/
 .vscode/
 results/
+*.pyc
 
 
 local_search/.python-version

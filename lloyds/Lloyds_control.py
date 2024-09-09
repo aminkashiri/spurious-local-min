@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).absolute().parent.parent))
 
 import numpy as np
-import matplotlib.pyplot as plt
+# import matplotlib.pyplot as plt
 from scipy.spatial import Voronoi
 from shapely.geometry import Polygon
 
@@ -17,13 +17,6 @@ from lloyds.voronoi_diagram import (
     limit_voronoi_to_domain,
     visulizae_voronoi_partitions,
 )
-
-
-# def get_cost_function(center, density_func):
-#     def func(x, y):
-#         return ((x - center[0]) ** 2 + (y - center[1]) ** 2) * density_func(x, y)
-
-#     return func
 
 
 def get_center_function(density_func, X=True):
@@ -79,7 +72,7 @@ def one_iteration(
         new_centroids[:, 1],
         c="blue",
         marker="x",
-        label=f"Iteration {iteration + 1}",
+        label="Iteration {}".format(iteration + 1),
     )
 
     # ax.quiver(
@@ -103,7 +96,7 @@ def one_iteration(
 
 
 def lloyds_method_continuous(
-    density_func, num_clusters, domain: Polygon, centroids=None, max_iterations=100
+    density_func, num_clusters, domain, centroids=None, max_iterations=100
 ):
     print(domain.bounds[1])
     if centroids is None:
@@ -130,7 +123,13 @@ def lloyds_method_continuous(
 
 
 if __name__ == "__main__":
-    from examples.example_extremely_bad import density_func, num_clusters, domain, centroids
+    from examples.example_extremely_bad import (
+        density_func,
+        num_clusters,
+        domain,
+        centroids,
+    )
+
     # from examples.example1 import density_func, num_clusters, domain
 
     centroids = lloyds_method_continuous(
