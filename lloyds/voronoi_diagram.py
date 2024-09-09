@@ -211,6 +211,8 @@ if __name__ == "__main__":
     # print(
     #     vor.point_region
     # )  # Index of voronoi region for each point. Indexes start from 1, because 0 index is an empty region which I don't know why
+    # Not alway from 1. Stime from 0, and then some number is missing for the empty region
+
     # print(
     #     vor.ridge_vertices
     # )  # Start and end of each ridge. Each ridge is between two vertices, and the number indicates between which two. -1 means oneside of ridge goes to infinity.
