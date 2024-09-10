@@ -37,8 +37,10 @@ def localize_fast(frame):
     headings = []
     for i in range(len(ids)):
         # aruco_marker_size = 0.18 # in meters
-        aruco_marker_size = 0.112 # in meters
-        nada, rvec, tvec = cv2.solvePnP(landmarks*aruco_marker_size, corners[i], mtx, dist)
+        aruco_marker_size = 0.112  # in meters
+        nada, rvec, tvec = cv2.solvePnP(
+            landmarks * aruco_marker_size, corners[i], mtx, dist
+        )
         # cv2.drawFrameAxes(frame, mtx, dist, rvec, tvec, 0.2)
 
         x0 = convert_coord(landmarks[0], rvec, tvec)
@@ -81,8 +83,10 @@ def localize(frame):
 
     if drawaxes:
         for i in range(len(ids)):
-            aruco_marker_size = 0.112 # in meters
-            nada, rvec, tvec = cv2.solvePnP(landmarks*aruco_marker_size, corners[i], mtx, dist)
+            aruco_marker_size = 0.112  # in meters
+            nada, rvec, tvec = cv2.solvePnP(
+                landmarks * aruco_marker_size, corners[i], mtx, dist
+            )
             cv2.drawFrameAxes(frame, mtx, dist, rvec, tvec, 0.2)
 
             R = cv2.Rodrigues(rvec)[0]

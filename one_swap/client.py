@@ -10,17 +10,20 @@ from pathlib import Path as P
 
 sys.path.append("/usr/local/lib")
 sys.path.append(str(P(__file__).absolute().parent.parent))
-# from rollereye import *
+from rollereye import *
 
 from shapely.geometry import Polygon
-from matplotlib.path import Path
-from scipy.spatial import Voronoi
-from lloyds.voronoi_diagram import limit_voronoi_to_domain
-from lloyds.integrate_over_polygon import integrate_over_polygon
+
+# from matplotlib.path import Path
+# from scipy.spatial import Voronoi
+# from lloyds.voronoi_diagram import limit_voronoi_to_domain
+# from lloyds.integrate_over_polygon import integrate_over_polygon
 
 # from lloyds.visualization import visualize_density_function, voronoi_plot_2d
 
 np.random.seed(0)
+
+ACCEPTANCE_DISTANCE = 0.005
 
 
 def my_print(*args):
@@ -119,45 +122,70 @@ class Moorebot:
         self.candidates_set = self.get_candidates_set(e)
         print("Starting algorthim")
 
+    def recv_all(self, total_bytes):
+        data = b""
+        while len(data) < total_bytes:
+            remaining_bytes = total_bytes - len(data)
+            packet = self.socket.recv(min(remaining_bytes, 1024))
+            if not packet:
+                break
+            data += packet
+        return data
+
     def send_msg(self, msg):
         msg["rid"] = self.rid
-        self.socket.send(json.dumps(msg).encode())
+        data = json.dumps(msg).encode()
+        data_length = len(data)
+        # my_print("Sending message: ", str(data_length).encode().rjust(10, b"0"), data)
+        self.socket.send(str(data_length).encode().rjust(10, b"0") + data)
 
     def read_msg(self, blocking=False):
-        while True:
-            try:
-                server_message = self.socket.recv(1024).decode()
-                server_message = json.loads(server_message)
-                return server_message
-            except socket.error as e:
-                err = e.args[0]
-                if err == errno.EAGAIN or err == errno.EWOULDBLOCK:
-                    if blocking:
-                        time.sleep(0.01)
-                        continue
-                    else:
-                        return None
-                else:
-                    raise e
+        msg_length = int(self.recv_all(10))
+        server_message = self.recv_all(msg_length).decode()
+        server_message = json.loads(server_message)
+        # my_print("Received server message: ", server_message)
+        if server_message.get("type") == "exit":
+            raise Exception("Exit received")
+        return server_message
+        # while True:
+        #     try:
+        #         msg_length = int(self.recv_all(10))
+        #         server_message = self.recv_all(msg_length).decode()
+        #         server_message = json.loads(server_message)
+        #         my_print("Received server message: ", server_message)
+        #         if server_message.get("type") == "exit":
+        #             raise Exception("Exit received")
+        #         return server_message
+        #     except socket.error as e:
+        #         err = e.args[0]
+        #         if err == errno.EAGAIN or err == errno.EWOULDBLOCK:
+        #             if blocking:
+        #                 time.sleep(0.01)
+        #                 continue
+        #             else:
+        #                 return None
+        #         else:
+        #             raise e
 
     def move_to(self, dst):
         # TODO: Maybe read from message in between, to make sure you are not exitted
-        my_print("Moving to ", dst)
         while True:
             message = {"type": "pose"}
             t = time.time()
             self.send_msg(message)
             response = self.read_msg(blocking=True)
             my_print(
-                "Received response from server: {}, with a delay of {}".format(
-                    response, time.time() - t
+                "Received response from server: {}, with a delay of {}. Dst is {}".format(
+                    response, time.time() - t, dst
                 )
             )
             xy = response["xy"]
             heading = response["heading"]
 
             distance = math.sqrt((dst[1] - xy[1]) ** 2 + (dst[0] - xy[0]) ** 2)
-            if distance < 0.02:
+            my_print("distance is: ", distance)
+            if distance < ACCEPTANCE_DISTANCE:
+                rollereye.stop_move()
                 break
 
             direction = (
@@ -168,11 +196,13 @@ class Moorebot:
             direction -= heading
             if direction < 0:
                 direction += 360
+            direction = 360 - direction
+            # my_print("Moving to ", dst)
 
-            Kp = 10
-            control_speed = min(Kp * distance, 1)
+            Kp = 5
+            control_speed = max(min(Kp * distance, 1), 0.1)
             my_print("control is: ", control_speed, direction)
-            # rollereye.set_translate_4(direction, control_speed)
+            rollereye.set_translate_4(direction, control_speed)
 
     def response_query(self, query):
         pass
@@ -187,121 +217,169 @@ class Moorebot:
 
         return func
 
-    def calculate_my_cost(self, centroids):
-        try:
-            vor = Voronoi(centroids)
-        # except QhullError:
-        except Exception as e:
-            return float("inf")
-        regions, vertices = limit_voronoi_to_domain(vor, self.domain)
-        # show = True
-        # import matplotlib.pyplot as plt
+    # def calculate_my_cost(self, centroids):
+    #     try:
+    #         vor = Voronoi(centroids)
+    #     # except QhullError:
+    #     except Exception as e:
+    #         return float("inf")
+    #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
+    #     # show = True
+    #     # import matplotlib.pyplot as plt
 
-        # if show:
-        #     fig, ax = plt.subplots()
-        #     vor = Voronoi(centroids)
-        #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
-        #     voronoi_plot_2d(vor, ax, self.domain)
-        #     # visulizae_voronoi_partitions(vor, regions, vertices)
-        #     visualize_density_function(
-        #         self.density_func, self.domain, ax=ax, show=False
-        #     )
-        #     # ax.scatter(
-        #     #     new_centroids[:, 0],
-        #     #     new_centroids[:, 1],
-        #     #     c="blue",
-        #     #     marker="x",
-        #     #     label="Iteration {}".format(iteration + 1),
-        #     # )
-        #     print("Showing: ")
-        #     print("centroids:")
-        #     print(centroids)
-        #     fig.legend()
-        #     plt.show()
-        total_cost = 0
-        for i, region in enumerate(regions):
-            center = centroids[i]
-            partition = vertices[region]
-            total_cost += integrate_over_polygon(
-                self.get_cost_function(self.density_func, center[0], center[1]),
-                partition,
-            )
-        return total_cost
+    #     # if show:
+    #     #     fig, ax = plt.subplots()
+    #     #     vor = Voronoi(centroids)
+    #     #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
+    #     #     voronoi_plot_2d(vor, ax, self.domain)
+    #     #     # visulizae_voronoi_partitions(vor, regions, vertices)
+    #     #     visualize_density_function(
+    #     #         self.density_func, self.domain, ax=ax, show=False
+    #     #     )
+    #     #     # ax.scatter(
+    #     #     #     new_centroids[:, 0],
+    #     #     #     new_centroids[:, 1],
+    #     #     #     c="blue",
+    #     #     #     marker="x",
+    #     #     #     label="Iteration {}".format(iteration + 1),
+    #     #     # )
+    #     #     print("Showing: ")
+    #     #     print("centroids:")
+    #     #     print(centroids)
+    #     #     fig.legend()
+    #     #     plt.show()
+    #     total_cost = 0
+    #     for i, region in enumerate(regions):
+    #         center = centroids[i]
+    #         partition = vertices[region]
+    #         total_cost += integrate_over_polygon(
+    #             self.get_cost_function(self.density_func, center[0], center[1]),
+    #             partition,
+    #         )
+    #     return total_cost
 
-    def find_a_swap(self, center, neighbors, limited_candidates):
-        # TODO: IMPORTANT: Increase speed, by finding the nearest density centers, and then only considering them.
-        centroids = np.vstack((center, neighbors))
-        best_cost = self.calculate_my_cost(centroids)
-        print("Finding a new swap for center", center, ". Current cost: ", best_cost)
-        for candidate in limited_candidates:
-            if any((centroids == candidate).all(axis=1)):
-                continue
-            # for candidate in tqdm(candidates):
-            centroids_copy = centroids.copy()
-            centroids_copy[0] = candidate
-            cost = self.calculate_my_cost(centroids_copy)
-            if cost < best_cost:
-                print(
-                    "Found a swap that decreases the cost from {} to {}".format(
-                        best_cost, cost
-                    )
-                )
-                return True, cost, candidate
-        return False, best_cost, center
+    def find_local_swap(self, center, neighbors, limited_candidates):
+        # TODO: Find a way to implement locally
+        msg = {
+            "type": "find_local_swap",
+            "center": center,
+            "neighbors": neighbors,
+            "limited_candidates": limited_candidates.tolist(),
+        }
+        self.send_msg(msg)
+        response = self.read_msg(blocking=True)
+        success = response["success"]
+        new = response["candidate"]
+        if success:
+            # TODO: This logic should go to center. What if every one says to close, before considering all other options
+            if (
+                math.sqrt((new[1] - center[1]) ** 2 + (new[0] - center[0]) ** 2)
+                < ACCEPTANCE_DISTANCE
+            ):
+                my_print("VERY CLOSE", center, new)
+                success = False
 
-    def limit_candidates(self, center, neighbors):
-        vor = Voronoi(np.vstack((center, neighbors)))
-        regions, vertices = limit_voronoi_to_domain(vor, self.domain)
+        return success, response["best_cost"], new
 
-        # TODO: SEE THIS LINK: https://stackoverflow.com/questions/21339448/how-to-get-list-of-points-inside-a-polygon-in-python
-        region = regions[0]
-        partition = vertices[region]
+        # # TODO: IMPORTANT: Increase speed, by finding the nearest density centers, and then only considering them.
+        # centroids = np.vstack((center, neighbors))
+        # best_cost = self.calculate_my_cost(centroids)
+        # print("Finding a new swap for center", center, ". Current cost: ", best_cost)
+        # for candidate in limited_candidates:
+        #     if any((centroids == candidate).all(axis=1)):
+        #         continue
+        #     # for candidate in tqdm(candidates):
+        #     centroids_copy = centroids.copy()
+        #     centroids_copy[0] = candidate
+        #     cost = self.calculate_my_cost(centroids_copy)
+        #     if cost < best_cost:
+        #         print(
+        #             "Found a swap that decreases the cost from {} to {}".format(
+        #                 best_cost, cost
+        #             )
+        #         )
+        #         return True, cost, candidate
+        # return False, best_cost, center
 
-        # TODO: Compare this lib with shapely, and also consider many other places that I have used .contains() .
-        p = Path(partition)  # make a polygon
-        mask = p.contains_points(self.candidates_set)
-        return self.candidates_set[mask]
+    # def limit_candidates(self, center, neighbors):
+    #     vor = Voronoi(np.vstack((center, neighbors)))
+    #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
+
+    #     # TODO: SEE THIS LINK: https://stackoverflow.com/questions/21339448/how-to-get-list-of-points-inside-a-polygon-in-python
+    #     region = regions[0]
+    #     partition = vertices[region]
+
+    #     # TODO: Compare this lib with shapely, and also consider many other places that I have used .contains() .
+    #     p = Path(partition)  # make a polygon
+    #     mask = p.contains_points(self.candidates_set)
+    #     return self.candidates_set[mask]
+    def send_next_robot(self):
+        msg = {"type": "next_robot"}
+        self.send_msg(msg)
+
+    def send_next_iteration(self):
+        msg = {"type": "next_iteration"}
+        self.send_msg(msg)
+
+    def query_others(self):
+        return False
 
     def run(self):
-        # rollereye.start()
-        # rollereye.timerStart()
+        rollereye.start()
+        rollereye.timerStart()
         while True:
-            server_message = self.read_msg()
-            if not server_message is None:
+            if not self.current_rid == self.rid:
+                server_message = self.read_msg()
                 if server_message["type"] == "exit":
                     break
-                if server_message["type"] == "query":
+                elif server_message["type"] == "query":
                     if server_message["counter"] >= 1:
                         print("No need to consider")
                         pass
                     else:
                         self.response_query(server_message)
-
-            if not self.current_rid == self.rid:
-                my_print("Not my turn")
-                time.sleep(0.1)
+                elif server_message["type"] == "next_robot":
+                    self.current_rid += 1
+                elif server_message["type"] == "next_iteration":
+                    self.current_rid = 0
                 continue
 
             # My Turn!
+            my_print("Getting info")
             info = self.get_info()
             location = info["xy"]
             neighbors = info["neighbors"]
 
             # TODO: Fix. Only limited
-            limited_candidates = self.limit_candidates(location, neighbors)
-            success, cost, new_center = self.find_a_swap(
+            # limited_candidates = self.limit_candidates(location, neighbors)
+            my_print("Send request to find a new swap")
+            success, cost, new_center = self.find_local_swap(
                 location,
                 neighbors,
                 self.candidates_set,
                 # location, neighbors, limited_candidates
             )
+            my_print("Received the response")
             if success:
+                my_print("Found a better center, moving to: ", new_center)
                 self.move_to(new_center)
-            # else:
-            #     self.query_others()
+                self.send_next_iteration()
+                self.current_rid = -1
+            else:
+                success = self.query_others()
+                if success:
+                    self.compound_move()
+                    self.send_next_iteration()
+                    self.current_rid = -1
 
-            self.exit()
-            return
+            if success == False:
+                my_print("No move found, sending signal for next robot")
+                self.send_next_robot()
+                server_message = self.read_msg(blocking=True)
+                if server_message["type"] == "next_robot":
+                    self.current_rid += 1
+                elif server_message["type"] == "next_iteration":
+                    self.current_rid = 0
 
     def exit(self):
         # rollereye.handle_exception(e.__class__.__name__ + ": " + e.message)
@@ -310,23 +388,23 @@ class Moorebot:
 
 
 def client_program():
-    # SERVER_IP = "192.168.1.58"
-    SERVER_IP = "0.0.0.0"
+    SERVER_IP = "192.168.1.58"
+    # SERVER_IP = "0.0.0.0"
     SERVER_PORT = 5000
 
     client_socket = socket.socket()
     client_socket.connect((SERVER_IP, SERVER_PORT))
-    client_socket.setblocking(False)
+    # client_socket.setblocking(False)
 
     moorebot = Moorebot(client_socket)
 
     moorebot.wait_for_start()
 
-    moorebot.run()
-    # try:
-    # except Exception as e:
-    #     print("An error here: ", e)
-    #     pass
+    try:
+        moorebot.run()
+    except Exception as e:
+        my_print("An error here: ", e)
+        pass
     moorebot.exit()
 
 

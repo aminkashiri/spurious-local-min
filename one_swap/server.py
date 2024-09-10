@@ -1,18 +1,20 @@
 import sys
 import numpy as np
-from pathlib import Path
+from pathlib import Path as P
 
-sys.path.append(str(Path(__file__).absolute().parent.parent))
+sys.path.append(str(P(__file__).absolute().parent.parent))
 import socket
 import threading
 import json
 from time import sleep
 from time import time
 import cv2
+from matplotlib.path import Path
 from localization.localize import localize_fast
 
 from examples.example_extremely_bad import (
     domain,
+    density_func,
     r,
     a,
     c,
@@ -22,16 +24,19 @@ from examples.example_extremely_bad import (
     shift_y,
 )
 from scipy.spatial import Voronoi
+from scipy.spatial._qhull import QhullError
 from lloyds.voronoi_diagram import limit_voronoi_to_domain
+from lloyds.integrate_over_polygon import integrate_over_polygon
 
-RID_TO_ARUCOID = {0: 0}
+RID_TO_ARUCOID = {0: 0, 1: 1, 2: 2}
 E = 0.1
 
 vid = cv2.VideoCapture(0)
 
 width = vid.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
 height = vid.set(cv2.CAP_PROP_FRAME_HEIGHT, 1200)
-fps = vid.get(cv2.CAP_PROP_FPS)
+# fps = vid.set(cv2.CAP_PROP_FPS, 10)
+# fps = vid.get(cv2.CAP_PROP_FPS)
 
 
 camera_lock = threading.Lock()
@@ -41,12 +46,21 @@ def read():
     while True:
         with camera_lock:
             ret = vid.grab()
+        # Note that sleep is much less than frame speed which is about 0.02. The reason is when CPU is doing sth else, frames are qued and we should empty them very fast without much sleep.
+        # sleep(0.001)
         if not ret:
             break
 
 
 reader_thread = threading.Thread(target=read, daemon=True)
 reader_thread.start()
+
+
+def get_cost_function(density_func, cx, cy):
+    def func(y, x):
+        return ((x - cx) ** 2 + (y - cy) ** 2) * density_func(y, x)
+
+    return func
 
 
 class RobotHandler(threading.Thread):
@@ -56,16 +70,15 @@ class RobotHandler(threading.Thread):
         self.rid = rid
         self.aruco_id = RID_TO_ARUCOID[rid]
         self.exit = False
-
-    def stop(self):
-        self.exit = True
+        self.send_msg({"rid": rid})
+        self.next_robots_called = 0
 
     def run(self):
         while True:
             if self.exit:
                 exit()
 
-            message = self.socket.recv(1024).decode()
+            message = self.read_msg()
             if not message:
                 print("EXITING ROBOT HANDLER.")
                 exit()
@@ -75,16 +88,71 @@ class RobotHandler(threading.Thread):
             # print(f"A request from robot: {message['rid']}")
 
             response = {}
+            to_all = False
             if message_type == "pose":
                 response["xy"], response["heading"] = self.get_location()
-                response["time"] = time()
+                while response["xy"] is None:
+                    response["xy"], response["heading"] = self.get_location()
             elif message_type == "info":
                 info = self.get_info()
+                while info[0] is None:
+                    info = self.get_info()
                 response["xy"] = info[0]
                 response["heading"] = info[1]
                 response["neighbors"] = info[2]
+                response["time"] = time()
+            elif message_type == "find_local_swap":
+                success, cost, new_center = self.find_local_swap(**message)
+                response["success"] = success
+                response["best_cost"] = cost
+                if success:
+                    response["candidate"] = new_center.tolist()
+                else:
+                    response["candidate"] = None
+            elif message_type == "next_robot":
+                self.next_robots_called += 1
+                if self.next_robots_called == len(robot_handlers):
+                    response["type"] = "next_iteration"
+                else:
+                    response["type"] = "next_robot"
+                to_all = True
+            elif message_type == "next_iteration":
+                response["type"] = "next_iteration"
+                to_all = True
 
-            self.socket.send(json.dumps(response).encode())
+            self.send_msg(response, to_all)
+
+    def stop(self):
+        self.exit = True
+
+    def recv_all(self, total_bytes):
+        data = b""
+        while len(data) < total_bytes:
+            remaining_bytes = total_bytes - len(data)
+            packet = self.socket.recv(min(remaining_bytes, 1024))
+            if not packet:
+                break
+            data += packet
+        return data
+
+    def read_msg(self):
+        msg_length = int(self.recv_all(10))
+        # print("read_msg len: ", msg_length)
+        msg = self.recv_all(msg_length)
+        # print("read msg: ", msg)
+        return msg.decode()
+
+    def send_msg(self, msg, to_all=False):
+        if to_all:
+            for robot_handler in robot_handlers:
+                robot_handler.send_msg(msg)
+            return
+
+        # print("Sending message to: ", self.rid)
+        data = json.dumps(msg).encode()
+        data_length = len(data)
+        # print("Sending message: ", str(data_length).encode().rjust(10, b"0"), data)
+        self.socket.send(str(data_length).encode().rjust(10, b"0") + data)
 
     def get_neighbors(self, my_id, ids, locations):
         # TODO: locations is a dict, might be faster with other methods
@@ -108,37 +176,127 @@ class RobotHandler(threading.Thread):
                 neighbors.append(location)
         return neighbors
 
-    def scale_and_flip(self, locations):
+    def scale_and_flip(self, locations, headings):
+        new_headings = (360 - np.array(headings)).tolist()
         new_locations = []
         for location in locations:
             new_locations.append([location[0] / r, -1 * location[1] / r])
-        return new_locations
+        return new_locations, new_headings
+
+    def calculate_my_cost(self, centroids):
+        try:
+            vor = Voronoi(centroids)
+        except QhullError:
+            return float("inf")
+        regions, vertices = limit_voronoi_to_domain(vor, domain)
+        # show = True
+        # import matplotlib.pyplot as plt
+
+        # if show:
+        #     fig, ax = plt.subplots()
+        #     vor = Voronoi(centroids)
+        #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
+        #     voronoi_plot_2d(vor, ax, self.domain)
+        #     # visulizae_voronoi_partitions(vor, regions, vertices)
+        #     visualize_density_function(
+        #         self.density_func, self.domain, ax=ax, show=False
+        #     )
+        #     # ax.scatter(
+        #     #     new_centroids[:, 0],
+        #     #     new_centroids[:, 1],
+        #     #     c="blue",
+        #     #     marker="x",
+        #     #     label="Iteration {}".format(iteration + 1),
+        #     # )
+        #     print("Showing: ")
+        #     print("centroids:")
+        #     print(centroids)
+        #     fig.legend()
+        #     plt.show()
+        total_cost = 0
+        for i, region in enumerate(regions):
+            center = centroids[i]
+            partition = vertices[region]
+            total_cost += integrate_over_polygon(
+                get_cost_function(density_func, center[0], center[1]),
+                partition,
+            )
+        return total_cost
+
+    def find_local_swap(self, center, neighbors, limited_candidates, **kwargs):
+        def limit_candidates(all_candidates, center, neighbors):
+            all_candidates = np.array(all_candidates)
+            vor = Voronoi(np.vstack((center, neighbors)))
+            regions, vertices = limit_voronoi_to_domain(vor, domain)
+
+            # TODO: SEE THIS LINK: https://stackoverflow.com/questions/21339448/how-to-get-list-of-points-inside-a-polygon-in-python
+            region = regions[0]
+            partition = vertices[region]
+
+            # TODO: Compare this lib with shapely, and also consider many other places that I have used .contains() .
+            p = Path(partition)  # make a polygon
+            mask = p.contains_points(all_candidates)
+            return all_candidates[mask]
+
+        # NOTE: Input limited candidates are all candidates
+        limited_candidates = limit_candidates(limited_candidates, center, neighbors)
+
+        # TODO: IMPORTANT: Increase speed, by finding the nearest density centers, and then only considering them.
+        centroids = np.vstack((center, neighbors))
+        best_cost = self.calculate_my_cost(centroids)
+        print("Finding a new swap for center", center, ". Current cost: ", best_cost)
+        for candidate in limited_candidates:
+            if any((centroids == candidate).all(axis=1)):
+                continue
+            # for candidate in tqdm(candidates):
+            centroids_copy = centroids.copy()
+            centroids_copy[0] = candidate
+            cost = self.calculate_my_cost(centroids_copy)
+            if cost < best_cost:
+                print(
+                    "Found a swap that decreases the cost from {} to {}".format(
+                        best_cost, cost
+                    )
+                )
+                return True, cost, candidate
+        print("Didn't found a swap")
+        return False, best_cost, center
 
     def get_info(self):
-        ret, frame = vid.retrieve()
-        ids, locations, headings = localize_fast(frame)
-        print("DEBUG HERE")
-        locations = self.scale_and_flip(locations)
-        print("Locations:")
-        print(locations)
-        print("bounds")
-        print(domain.bounds)
-        my_location = locations[ids.index(self.aruco_id)]
-        neighbors = self.get_neighbors(self.aruco_id, ids, locations)
-        return (
-            [my_location[0], my_location[1]],
-            headings[self.aruco_id],
-            neighbors,
-        )
+        # print("Waiting for lock in get info")
+        # with camera_lock:
+        #     print("Got lock")
+        try:
+            ret, frame = vid.retrieve()
+            ids, locations, headings = localize_fast(frame)
+            locations, headings = self.scale_and_flip(locations, headings)
+            my_location = locations[ids.index(self.aruco_id)]
+            neighbors = self.get_neighbors(self.aruco_id, ids, locations)
+            return (
+                [my_location[0], my_location[1]],
+                headings[self.aruco_id],
+                neighbors,
+            )
+        except:
+            return None, None, None
 
     def get_location(self):
-        ret, frame = vid.retrieve()
-        ids, locations, headings = localize_fast(frame)
-        locations = self.scale_and_flip(locations)
-        my_location = locations[ids.index(self.aruco_id)]
-        return [my_location[0], my_location[1]], headings[
-            ids.index(self.aruco_id)
-        ]
+        # print("Waiting for lock in get loc")
+        # with camera_lock:
+        #     print("Got lock")
+        try:
+            ret, frame = vid.retrieve()
+            cv2.imwrite("a.jpg", frame)
+            ids, locations, headings = localize_fast(frame)
+            locations, headings = self.scale_and_flip(locations, headings)
+            my_location = locations[ids.index(self.aruco_id)]
+            return [my_location[0], my_location[1]], headings[ids.index(self.aruco_id)]
+        except:
+            return None, None, None
+
+    def close(self):
+        self.send_msg({"type": "exit"})
+        self.socket.close()
 
     def send_start(self):
         msg = {"type": "start"}
@@ -151,11 +309,13 @@ class RobotHandler(threading.Thread):
         msg["shift_y"] = shift_y
         msg["e"] = E / r
 
-        self.socket.send(json.dumps(msg).encode())
+        self.send_msg(msg)
+
+
+robot_handlers = []
 
 
 def server_program():
-    robot_handlers = []
 
     host = "0.0.0.0"
     port = 5000
@@ -178,7 +338,9 @@ def server_program():
         robot_handler = RobotHandler(client_socket, len(robot_handlers))
         robot_handlers.append(robot_handler)
         robot_handler.start()
-        client_socket.send(json.dumps({"rid": len(robot_handlers) - 1}).encode())
+        # from time import sleep
+        # sleep(0.1)
+        # break
 
     while True:
         try:
@@ -194,7 +356,7 @@ def server_program():
     print("Closing sockets")
     server_socket.close()  # close the connection
     for robot_handler in robot_handlers:
-        robot_handler.socket.close()
+        robot_handler.close()
         robot_handler.stop()
         robot_handler.join()
 
