@@ -29,7 +29,7 @@ from lloyds.voronoi_diagram import limit_voronoi_to_domain
 from lloyds.integrate_over_polygon import integrate_over_polygon
 
 RID_TO_ARUCOID = {0: 0, 1: 1, 2: 2}
-E = 0.1
+E = 0.02
 
 vid = cv2.VideoCapture(0)
 
@@ -112,6 +112,7 @@ class RobotHandler(threading.Thread):
             elif message_type == "next_robot":
                 self.next_robots_called += 1
                 if self.next_robots_called == len(robot_handlers):
+                    print("Sending next itration")
                     response["type"] = "next_iteration"
                 else:
                     response["type"] = "next_robot"
@@ -292,7 +293,7 @@ class RobotHandler(threading.Thread):
             my_location = locations[ids.index(self.aruco_id)]
             return [my_location[0], my_location[1]], headings[ids.index(self.aruco_id)]
         except:
-            return None, None, None
+            return None, None
 
     def close(self):
         self.send_msg({"type": "exit"})
