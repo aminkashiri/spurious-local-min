@@ -37,7 +37,8 @@ def localize_fast(frame):
     headings = []
     for i in range(len(ids)):
         # aruco_marker_size = 0.18 # in meters
-        aruco_marker_size = 0.112  # in meters
+        # aruco_marker_size = 0.112  # in meters
+        aruco_marker_size = 0.057
         nada, rvec, tvec = cv2.solvePnP(
             landmarks * aruco_marker_size, corners[i], mtx, dist
         )

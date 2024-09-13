@@ -45,8 +45,8 @@ a = 1.0 / r
 c = 0.15 / r
 sigma = 0.1 / r
 margin = 0.05 / r
-shift_x = 0.5 / r
-shift_y = 0.8 / r
+shift_x = 0.3 / r
+shift_y = 1.2 / r
 
 pdf1 = create_ball_density(0 + shift_x, 0 + shift_y, sigma)
 pdf2 = create_ball_density(a + shift_x, a + shift_y, sigma)
@@ -61,9 +61,11 @@ num_clusters = 4
 
 # e = np.random.normal(0, 5)
 
-noise = 0.05 / r
-centroids = np.array([[a, 0], [a, a], [a, a + 2 * c]]) + np.random.normal(
-    0, noise, (3, 2)
+noise = 0.0
+centroids = (
+    np.array([[a + c, 0], [a, a], [a + 2 * c, a]])
+    + np.array([shift_x, shift_y])
+    + np.random.normal(0, noise / r, (3, 2))
 )
 
 if __name__ == "__main__":

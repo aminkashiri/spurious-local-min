@@ -1,14 +1,17 @@
 import cv2
 import glob
 import numpy as np
+from glob import glob
 
 criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
 
-chessboard_x = 8
-chessboard_y = 6
+# chessboard_x = 8
+# chessboard_y = 6
+chessboard_x = 13
+chessboard_y = 8
 
 landmarks = np.zeros((chessboard_x * chessboard_y, 3), np.float32)
-landmarks[:, :2] = np.mgrid[0:chessboard_x, 0:chessboard_y].T.reshape(-1, 2) * 0.025
+landmarks[:, :2] = np.mgrid[0:chessboard_x, 0:chessboard_y].T.reshape(-1, 2) * 0.04
 # print(landmarks)
 
 all_landmarks = []  # 3d point in real world space
@@ -22,8 +25,8 @@ def calibrate(frames):
     # cv.waitKey(0)
 
     for img in frames:
-        gray = cv.cvtColor(img, cv.COLOR_BGR2GRAY)
-        ret, corners = cv.findChessboardCorners(
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        ret, corners = cv2.findChessboardCorners(
             gray, (chessboard_x, chessboard_y), None
         )
         print("corners: ", not corners is None)
@@ -32,21 +35,21 @@ def calibrate(frames):
         # If I could find chess board pattern
         if ret == True:
             all_landmarks.append(landmarks)
-            accurate_corners = cv.cornerSubPix(
+            accurate_corners = cv2.cornerSubPix(
                 gray, corners, (3, 3), (-1, -1), criteria
             )
             # accurate_corners = corners
             projected_points.append(accurate_corners)
-            # cv.drawChessboardCorners(
-            #     img, (chessboard_x, chessboard_y), accurate_corners, ret
-            # )
-            # cv.imshow("window", img)
-            # cv.waitKey()
+            cv2.drawChessboardCorners(
+                img, (chessboard_x, chessboard_y), accurate_corners, ret
+            )
+            cv2.imshow("window", img)
+            cv2.waitKey()
 
         else:
             print("Couldn't find corners, skip")
 
-    _, K, dist, rvecs, tvecs = cv.calibrateCamera(
+    _, K, dist, rvecs, tvecs = cv2.calibrateCamera(
         all_landmarks, projected_points, gray.shape[::-1], None, None
     )
     print("Calibration result, K: ", K)
@@ -57,14 +60,14 @@ def calibrate(frames):
     mean_error = 0
     all_errors = []
     for i in range(len(projected_points)):
-        imgpoints2, _ = cv.projectPoints(landmarks, rvecs[i], tvecs[i], K, dist)
-        error = cv.norm(projected_points[i], imgpoints2, cv.NORM_L2) / len(imgpoints2)
+        imgpoints2, _ = cv2.projectPoints(landmarks, rvecs[i], tvecs[i], K, dist)
+        error = cv2.norm(projected_points[i], imgpoints2, cv2.NORM_L2) / len(imgpoints2)
         mean_error += error
         all_errors.append(error)
 
     print("total error: {}".format(mean_error / len(projected_points)))
 
-    cv.destroyAllWindows()
+    cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":

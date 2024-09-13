@@ -107,6 +107,11 @@ class Moorebot:
         pdf2 = create_ball_density(a + shift_x, a + shift_y, sigma)
         pdf3 = create_ball_density(a + 2 * c + shift_x, a + shift_y, sigma)
         pdf4 = create_ball_density(2 * (a + c) + shift_x, 0 + shift_y, sigma)
+        my_print("Shift x", shift_x)
+        my_print("Shift y", shift_y)
+        my_print("a", a)
+        my_print("c", c)
+        my_print("sigma", sigma)
 
         min_x, max_x = (
             0 - sigma - margin + shift_x,
@@ -143,7 +148,7 @@ class Moorebot:
         msg_length = int(self.recv_all(10))
         server_message = self.recv_all(msg_length).decode()
         server_message = json.loads(server_message)
-        # my_print("Received server message: ", server_message)
+        my_print("Received server message: ", server_message)
         if server_message.get("type") == "exit":
             raise Exception("Exit received")
         return server_message
@@ -200,7 +205,7 @@ class Moorebot:
             # my_print("Moving to ", dst)
 
             Kp = 5
-            control_speed = max(min(Kp * distance, 1), 0.1)
+            control_speed = max(min(Kp * distance, 1), 0.15)
             my_print("control is: ", control_speed, direction)
             rollereye.set_translate_4(direction, control_speed)
 
@@ -359,7 +364,7 @@ class Moorebot:
                 self.candidates_set,
                 # location, neighbors, limited_candidates
             )
-            my_print("Received the response")
+            # my_print("Received the response")
             if success:
                 my_print("Found a better center, moving to: ", new_center)
                 self.move_to(new_center)
@@ -377,8 +382,10 @@ class Moorebot:
                 self.send_next_robot()
                 server_message = self.read_msg(blocking=True)
                 if server_message["type"] == "next_robot":
+                    my_print("Server send signal to next robot")
                     self.current_rid += 1
                 elif server_message["type"] == "next_iteration":
+                    my_print("Server requested next iteration")
                     self.current_rid = 0
 
     def exit(self):
