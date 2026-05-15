@@ -1,4 +1,5 @@
 import numpy as np
+import matplotlib.pyplot as plt
 
 
 def _adjust_bounds(ax, points):
@@ -130,14 +131,8 @@ def voronoi_plot_2d(vor, ax=None, env=None, **kw):
     else:
         ax.set_xlim(env.bounds[0], env.bounds[2])
         ax.set_ylim(env.bounds[1], env.bounds[3])
-    # ax.set_aspect('equal', adjustable='box')
 
     return ax.figure
-
-
-
-import numpy as np
-# import matplotlib.pyplot as plt
 
 
 def visualize_density_function(
@@ -151,7 +146,6 @@ def visualize_density_function(
 ):
     if ax is None:
         _, ax = plt.subplots()
-    # Generate grid points
     if shape:
         x_range = [shape.bounds[0], shape.bounds[2]]
         y_range = [shape.bounds[1], shape.bounds[3]]
@@ -159,10 +153,8 @@ def visualize_density_function(
     y = np.linspace(y_range[0], y_range[1], num_points)
     X, Y = np.meshgrid(x, y)
 
-    # Calculate density values
     Z = density_func(Y, X)
 
-    # Plot density function as heatmap
     ax.imshow(
         Z,
         extent=[x_range[0], x_range[1], y_range[0], y_range[1]],
@@ -177,15 +169,11 @@ def visualize_density_function(
         plt.show()
 
 
-# Example usage:
 if __name__ == "__main__":
-    # Define the 2D density function (you can replace this with your own function)
     def density_func(x, y):
-        return np.exp(-0.5 * (x**2 + y**2))  # Example: bivariate normal distribution
+        return np.exp(-0.5 * (x**2 + y**2))
 
-    # Define the range for x and y
     x_range = (-3, 3)
     y_range = (-3, 3)
 
-    # Visualize the density function
     visualize_density_function(density_func, x_range, y_range)

@@ -1,5 +1,5 @@
 import numpy as np
-# import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt
 from scipy.spatial import Voronoi, voronoi_plot_2d
 from shapely.geometry import Point, Polygon, LineString
 
@@ -12,9 +12,6 @@ def visulizae_voronoi_partitions(vor, regions, vertices):
 
     plt.plot(vor.points[:, 0], vor.points[:, 1], "ko")
     plt.axis("equal")
-
-    # plt.savefig("output.png")
-    # plt.show()
 
 
 def sort_region(all_vertices, region):
@@ -48,58 +45,28 @@ def remove_vertices_outside_domain(vertices, new_regions, domain):
 
 
 def add_corners(vor, vertices, new_regions, domain):
-    # Method 1 - Doesn't work for regions with more than one corner
-    # new_vertice1 = all_vertices[new_region[-2]]
-    # new_vertice2 = all_vertices[new_region[-1]]
-    # print("Corners", corners)
-    # for corner in corners:
-    #     print("--- c", corner)
-    #     corner = np.array(corner)
-    #     if np.abs(
-    #         np.dot(
-    #             corner - new_vertice1,
-    #             corner - new_vertice2,
-    #         )
-    #         < 0.001
-    #     ):
-    #         print(f"Adding corner{corner}")
-    #         new_region.append(len(all_vertices))
-    #         all_vertices.append(corner.tolist())
-    # new_region = sort_region(new_region)
-
-    # Method 2
     X, Y = domain.exterior.coords.xy
     corners = list(zip(X, Y))[:-1]
 
     for corner in corners:
         nearest_center = np.argmin(np.sum((vor.points - corner) ** 2, axis=1))
-        # print("Corner", corner, "added to: ", nearest_center)
         new_regions[nearest_center].append(len(vertices))
         vertices.append(corner)
 
 
 def add_new_vertices(vor, vertices, center, ridges, region_vertices, domain):
-    # reconstruct a non-finite region
-    # print("Add new vertices for center: ", center, vor.points[center])
-    # print("Vor points: ", vor.points)
-    # print("Vor vertices: ", vor.vertices)
     all_points_center = vor.points.mean(axis=0)
     new_region = [v for v in region_vertices if v >= 0]
-    # line_lengtht = np.max(domain.bounds) - np.min(domain.bounds)
     line_lengtht = 10 * np.linalg.norm(
         np.ptp(np.vstack((vor.vertices, vor.points)), axis=0)
     )
 
     for neighbor, v1, v2 in ridges:
-        # print("Ridge: ", v1, v2)
-        # print("Center: ", center, vor.points[center])
-        # print("Neighbor: ", neighbor, vor.points[neighbor])
         v1, v2 = sorted([v1, v2])
         ridges_to_check = []
         if v1 >= 0:
             contain1 = domain.contains(Point(vertices[v1]))
             contain2 = domain.contains(Point(vertices[v2]))
-            # finite ridge: already in the region
             v1 = vor.vertices[v1]
             v2 = vor.vertices[v2]
             if contain1 and contain2:
@@ -113,9 +80,9 @@ def add_new_vertices(vor, vertices, center, ridges, region_vertices, domain):
                 ridges_to_check.append((v1, v2))
         elif v1 < 0:
             v2 = vor.vertices[v2]
-            t = vor.points[neighbor] - vor.points[center]  # tangent
+            t = vor.points[neighbor] - vor.points[center]
             t /= np.linalg.norm(t)
-            n = np.array([-t[1], t[0]])  # normal
+            n = np.array([-t[1], t[0]])
 
             midpoint = vor.points[[center, neighbor]].mean(axis=0)
             direction = np.sign(np.dot(midpoint - all_points_center, n)) * n
@@ -130,7 +97,6 @@ def add_new_vertices(vor, vertices, center, ridges, region_vertices, domain):
                 new_vertice = domain.intersection(LineString([v1, v2]))
                 new_vertices.append(new_vertice.coords[1])
             except IndexError:
-                # print("The vertice is outside the bounday, so not important")
                 continue
 
         for new_vertice in new_vertices:
@@ -146,8 +112,7 @@ def limit_voronoi_to_domain(vor, domain):
     new_regions = []
     vertices = vor.vertices.tolist()
 
-    # Construct a map containing all ridges for a given point
-    # all_ridges is dict that keeps the information of all the ridges for each point. Each ridge is indicated using a 3-tuple of (neighboring point, start_vertices_of_ridge, end_vertice_of_ridge)
+    # Maps each point to its incident ridges as (neighbor, ridge_v1, ridge_v2) tuples.
     all_ridges = {}
     for (center, p2), (v1, v2) in zip(vor.ridge_points, vor.ridge_vertices):
         all_ridges.setdefault(center, []).append((p2, v1, v2))
@@ -156,12 +121,8 @@ def limit_voronoi_to_domain(vor, domain):
     for center, region in enumerate(vor.point_region):
         region_vertices = vor.regions[region]
 
-        # NOTE: Removed this, to help limit the regions which were not infinite, but one vertice was outside the domain.
-        # # A simple finite region
-        # if all(v >= 0 for v in region_vertices):
-        #     new_regions.append(region_vertices)
-        #     continue
-
+        # Reconstruct every region (not just infinite ones) so that finite
+        # regions with vertices outside the domain are also clipped correctly.
         new_region = add_new_vertices(
             vor, vertices, center, all_ridges[center], region_vertices, domain
         )
@@ -178,47 +139,9 @@ def limit_voronoi_to_domain(vor, domain):
 
 
 if __name__ == "__main__":
-    # domain = Polygon([[0, 0], [0, 120], [220, 120], [220, 0]])
     domain = Polygon([[0, 0], [0, 8], [5, 8], [5, 0]])
     centers = np.array([[1, 5], [1, 3], [2, 7], [4, 6], [2, 5], [0.1, 1], [4.8, 3.2]])
-    # centers = np.array([
-    #     [0.1,   0.1],
-    #     [104, 111],
-    #     [109, 115]
-    #     ])
-    # centers = np.array(
-    #     [
-    #         [0.1, 0.1],
-    #         [104, 111],
-    #         [109, 115],
-    #         [1, 5],
-    #         [1, 3],
-    #         [2, 7],
-    #         [4, 6],
-    #         [2, 5],
-    #         [0.1, 1],
-    #         [4.8, 3.2],
-    #     ]
-    # )
-    # centers = np.array([
-    #     [108.82026173,   2.00078604],
-    #     [104.89368992, 111.204466  ],
-    #     [109.33778995, 115.1136106 ]
-    #     ])
     vor = Voronoi(centers)
-    # print(vor.vertices)  # Verices of voronoi partitions
-    # print(vor.regions)
-    # print(
-    #     vor.point_region
-    # )  # Index of voronoi region for each point. Indexes start from 1, because 0 index is an empty region which I don't know why
-    # Not alway from 1. Stime from 0, and then some number is missing for the empty region
-
-    # print(
-    #     vor.ridge_vertices
-    # )  # Start and end of each ridge. Each ridge is between two vertices, and the number indicates between which two. -1 means oneside of ridge goes to infinity.
-    # print(
-    #     vor.ridge_points
-    # )  # Indicates that ridge is located between which two centerois
     voronoi_plot_2d(vor)
     plt.show()
 

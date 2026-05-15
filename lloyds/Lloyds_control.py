@@ -4,9 +4,8 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).absolute().parent.parent))
 
 import numpy as np
-# import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt
 from scipy.spatial import Voronoi
-from shapely.geometry import Polygon
 
 from lloyds.integrate_over_polygon import integrate_over_polygon
 from lloyds.visualization import (
@@ -47,11 +46,8 @@ def one_iteration(
 
     new_centroids = []
 
-    for i, region in enumerate(regions):
-        # print("Calculating next location for robot ", i, "= ", centroids[i])
+    for _, region in enumerate(regions):
         partition = vertices[region]
-        # print("over partition: ", partition)
-        # Can pass density function as np arrays like visualize function
         M = integrate_over_polygon(density_func, partition)
         xp = integrate_over_polygon(get_center_function(density_func), partition) / M
         yp = (
@@ -61,7 +57,6 @@ def one_iteration(
             / M
         )
         new_centroids.append([xp, yp])
-    # print("-------------", time()-t)
     controls = -1 * k_prop * (centroids - np.array(new_centroids))
     new_centroids = centroids + controls * delta_t
 
@@ -75,46 +70,22 @@ def one_iteration(
         label="Iteration {}".format(iteration + 1),
     )
 
-    # ax.quiver(
-    #     *centroids.T,
-    #     new_centroids[:, 0] - centroids[:, 0],
-    #     new_centroids[:, 1] - centroids[:, 1],
-    #     # color=["r", "b", "g"],
-    #     scale=5,
-    # )
     if show:
-        print("Showing: ")
         fig.legend()
         plt.show()
 
     return new_centroids
-    # # Check for convergence
-    # if np.allclose(centroids, new_centroids):
-    #     break
-
-    # centroids = new_centroids
 
 
 def lloyds_method_continuous(
     density_func, num_clusters, domain, centroids=None, max_iterations=100
 ):
-    print(domain.bounds[1])
     if centroids is None:
         centroids = np.random.uniform(
             domain.bounds[:2], domain.bounds[2:], size=(num_clusters, 2)
         )
-        print(centroids)
-        # centroids = np.array([[0.1, 0.1], [0.5, 0.3], [0.4, 0.8]])
 
     for iteration in range(max_iterations):
-        # robots = one_iteration(
-        #     iteration,
-        #     robots,
-        #     density_func,
-        #     domain,
-        #     delta_t=1 / time_discretization,
-        #     k_prop=5,
-        # )
         centroids = one_iteration(
             iteration, centroids, density_func, domain, show=True, k_prop=1
         )
@@ -129,8 +100,6 @@ if __name__ == "__main__":
         domain,
         centroids,
     )
-
-    # from examples.example1 import density_func, num_clusters, domain
 
     centroids = lloyds_method_continuous(
         density_func, num_clusters, domain, centroids, max_iterations=20

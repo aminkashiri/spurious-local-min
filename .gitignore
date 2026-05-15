@@ -6,3 +6,6 @@ results/
 
 
 local_search/.python-version
+
+calibration/saved_chessboard/
+openshot_assets/

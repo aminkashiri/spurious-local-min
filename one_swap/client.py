@@ -14,13 +14,6 @@ from rollereye import *
 
 from shapely.geometry import Polygon
 
-# from matplotlib.path import Path
-# from scipy.spatial import Voronoi
-# from lloyds.voronoi_diagram import limit_voronoi_to_domain
-# from lloyds.integrate_over_polygon import integrate_over_polygon
-
-# from lloyds.visualization import visualize_density_function, voronoi_plot_2d
-
 np.random.seed(0)
 
 ACCEPTANCE_DISTANCE = 0.005
@@ -42,7 +35,7 @@ class Moorebot:
         self.current_rid = 0
 
     def get_candidates_set(self, e):
-        # NOTE: Margins are not part of candidate set
+        # Candidate set excludes a `margin` band around the domain boundary.
         min_x, min_y = self.domain.bounds[:2]
         max_x, max_y = self.domain.bounds[2:]
         min_x += self.margin
@@ -61,26 +54,18 @@ class Moorebot:
             def ball_density(y, x):
                 dist = (y - cy) ** 2 + (x - cx) ** 2
                 density = (dist - sigma**2) ** 2
-                # if dist <= sigma**2:
-                #     return density
-                # return 0
 
                 if isinstance(density, float):
                     if dist <= sigma**2:
-                        # print("t3", time()-t)
                         return density
-                    # print("t4", time()-t)
                     return 0
-                # print("t5", time()-t)
                 density[dist > sigma**2] = 0
                 return density
 
             return ball_density
 
-        # TODO: Can increase speed by maybe uniting the functions and the cost function together
         def density_func(y, x):
-            temp = (pdf1(y, x) + pdf2(y, x) + pdf3(y, x) + pdf4(y, x)) / 4
-            return temp
+            return (pdf1(y, x) + pdf2(y, x) + pdf3(y, x) + pdf4(y, x)) / 4
 
         server_message = self.read_msg(blocking=True)
         if not server_message["type"] == "start":
@@ -141,7 +126,6 @@ class Moorebot:
         msg["rid"] = self.rid
         data = json.dumps(msg).encode()
         data_length = len(data)
-        # my_print("Sending message: ", str(data_length).encode().rjust(10, b"0"), data)
         self.socket.send(str(data_length).encode().rjust(10, b"0") + data)
 
     def read_msg(self, blocking=False):
@@ -152,28 +136,8 @@ class Moorebot:
         if server_message.get("type") == "exit":
             raise Exception("Exit received")
         return server_message
-        # while True:
-        #     try:
-        #         msg_length = int(self.recv_all(10))
-        #         server_message = self.recv_all(msg_length).decode()
-        #         server_message = json.loads(server_message)
-        #         my_print("Received server message: ", server_message)
-        #         if server_message.get("type") == "exit":
-        #             raise Exception("Exit received")
-        #         return server_message
-        #     except socket.error as e:
-        #         err = e.args[0]
-        #         if err == errno.EAGAIN or err == errno.EWOULDBLOCK:
-        #             if blocking:
-        #                 time.sleep(0.01)
-        #                 continue
-        #             else:
-        #                 return None
-        #         else:
-        #             raise e
 
     def move_to(self, dst):
-        # TODO: Maybe read from message in between, to make sure you are not exitted
         while True:
             message = {"type": "pose"}
             t = time.time()
@@ -195,14 +159,13 @@ class Moorebot:
 
             direction = (
                 math.atan2(dst[1] - xy[1], dst[0] - xy[0]) / math.pi * 180
-            )  # -180 < dir < 180
+            )
             if direction < 0:
                 direction += 360
             direction -= heading
             if direction < 0:
                 direction += 360
             direction = 360 - direction
-            # my_print("Moving to ", dst)
 
             Kp = 5
             control_speed = max(min(Kp * distance, 1), 0.15)
@@ -222,49 +185,7 @@ class Moorebot:
 
         return func
 
-    # def calculate_my_cost(self, centroids):
-    #     try:
-    #         vor = Voronoi(centroids)
-    #     # except QhullError:
-    #     except Exception as e:
-    #         return float("inf")
-    #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
-    #     # show = True
-    #     # import matplotlib.pyplot as plt
-
-    #     # if show:
-    #     #     fig, ax = plt.subplots()
-    #     #     vor = Voronoi(centroids)
-    #     #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
-    #     #     voronoi_plot_2d(vor, ax, self.domain)
-    #     #     # visulizae_voronoi_partitions(vor, regions, vertices)
-    #     #     visualize_density_function(
-    #     #         self.density_func, self.domain, ax=ax, show=False
-    #     #     )
-    #     #     # ax.scatter(
-    #     #     #     new_centroids[:, 0],
-    #     #     #     new_centroids[:, 1],
-    #     #     #     c="blue",
-    #     #     #     marker="x",
-    #     #     #     label="Iteration {}".format(iteration + 1),
-    #     #     # )
-    #     #     print("Showing: ")
-    #     #     print("centroids:")
-    #     #     print(centroids)
-    #     #     fig.legend()
-    #     #     plt.show()
-    #     total_cost = 0
-    #     for i, region in enumerate(regions):
-    #         center = centroids[i]
-    #         partition = vertices[region]
-    #         total_cost += integrate_over_polygon(
-    #             self.get_cost_function(self.density_func, center[0], center[1]),
-    #             partition,
-    #         )
-    #     return total_cost
-
     def find_local_swap(self, center, neighbors, limited_candidates):
-        # TODO: Find a way to implement locally
         msg = {
             "type": "find_local_swap",
             "center": center,
@@ -276,7 +197,6 @@ class Moorebot:
         success = response["success"]
         new = response["candidate"]
         if success:
-            # TODO: This logic should go to center. What if every one says to close, before considering all other options
             if (
                 math.sqrt((new[1] - center[1]) ** 2 + (new[0] - center[0]) ** 2)
                 < ACCEPTANCE_DISTANCE
@@ -286,38 +206,6 @@ class Moorebot:
 
         return success, response["best_cost"], new
 
-        # # TODO: IMPORTANT: Increase speed, by finding the nearest density centers, and then only considering them.
-        # centroids = np.vstack((center, neighbors))
-        # best_cost = self.calculate_my_cost(centroids)
-        # print("Finding a new swap for center", center, ". Current cost: ", best_cost)
-        # for candidate in limited_candidates:
-        #     if any((centroids == candidate).all(axis=1)):
-        #         continue
-        #     # for candidate in tqdm(candidates):
-        #     centroids_copy = centroids.copy()
-        #     centroids_copy[0] = candidate
-        #     cost = self.calculate_my_cost(centroids_copy)
-        #     if cost < best_cost:
-        #         print(
-        #             "Found a swap that decreases the cost from {} to {}".format(
-        #                 best_cost, cost
-        #             )
-        #         )
-        #         return True, cost, candidate
-        # return False, best_cost, center
-
-    # def limit_candidates(self, center, neighbors):
-    #     vor = Voronoi(np.vstack((center, neighbors)))
-    #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
-
-    #     # TODO: SEE THIS LINK: https://stackoverflow.com/questions/21339448/how-to-get-list-of-points-inside-a-polygon-in-python
-    #     region = regions[0]
-    #     partition = vertices[region]
-
-    #     # TODO: Compare this lib with shapely, and also consider many other places that I have used .contains() .
-    #     p = Path(partition)  # make a polygon
-    #     mask = p.contains_points(self.candidates_set)
-    #     return self.candidates_set[mask]
     def send_next_robot(self):
         msg = {"type": "next_robot"}
         self.send_msg(msg)
@@ -355,16 +243,12 @@ class Moorebot:
             location = info["xy"]
             neighbors = info["neighbors"]
 
-            # TODO: Fix. Only limited
-            # limited_candidates = self.limit_candidates(location, neighbors)
             my_print("Send request to find a new swap")
             success, cost, new_center = self.find_local_swap(
                 location,
                 neighbors,
                 self.candidates_set,
-                # location, neighbors, limited_candidates
             )
-            # my_print("Received the response")
             if success:
                 my_print("Found a better center, moving to: ", new_center)
                 self.move_to(new_center)
@@ -389,19 +273,16 @@ class Moorebot:
                     self.current_rid = 0
 
     def exit(self):
-        # rollereye.handle_exception(e.__class__.__name__ + ": " + e.message)
         rollereye.stop()
-        self.socket.close()  # close the connection
+        self.socket.close()
 
 
 def client_program():
     SERVER_IP = "192.168.1.58"
-    # SERVER_IP = "0.0.0.0"
     SERVER_PORT = 5000
 
     client_socket = socket.socket()
     client_socket.connect((SERVER_IP, SERVER_PORT))
-    # client_socket.setblocking(False)
 
     moorebot = Moorebot(client_socket)
 

@@ -1,9 +1,7 @@
 import numpy as np
-from scipy.stats import multivariate_normal
 from shapely.geometry import Polygon
 import sys
 from pathlib import Path
-from time import time
 
 sys.path.append(str(Path(__file__).absolute().parent.parent))
 from lloyds.Lloyds_control import lloyds_method_continuous
@@ -13,20 +11,12 @@ np.random.seed(0)
 
 def create_ball_density(cx, cy, sigma):
     def ball_density(y, x):
-        # t = time()
         dist = (y - cy) ** 2 + (x - cx) ** 2
-        # print("t1", time()-t)
-        # t = time()
         density = (dist - sigma**2) ** 2
-        # print("t2", time()-t)
-        # t = time()
         if isinstance(density, float):
             if dist <= sigma**2:
-                # print("t3", time()-t)
                 return density
-            # print("t4", time()-t)
             return 0
-        # print("t5", time()-t)
         density[dist > sigma**2] = 0
         return density
 
@@ -34,10 +24,7 @@ def create_ball_density(cx, cy, sigma):
 
 
 def density_func(y, x):
-    # t = time()
-    temp = (pdf1(y, x) + pdf2(y, x) + pdf3(y, x) + pdf4(y, x)) / 4
-    # print("tot for dens: ", time()-t)
-    return temp
+    return (pdf1(y, x) + pdf2(y, x) + pdf3(y, x) + pdf4(y, x)) / 4
 
 
 r = 10
@@ -58,8 +45,6 @@ min_y, max_y = 0 - sigma - margin + shift_y, a + 2 * sigma + margin + shift_y
 
 domain = Polygon([[min_x, min_y], [min_x, max_y], [max_x, max_y], [max_x, min_y]])
 num_clusters = 4
-
-# e = np.random.normal(0, 5)
 
 noise = 0.0
 centroids = (

@@ -6,7 +6,6 @@ sys.path.append(str(P(__file__).absolute().parent.parent))
 import socket
 import threading
 import json
-from time import sleep
 from time import time
 import cv2
 from matplotlib.path import Path
@@ -35,19 +34,17 @@ vid = cv2.VideoCapture(0)
 
 width = vid.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
 height = vid.set(cv2.CAP_PROP_FRAME_HEIGHT, 1200)
-# fps = vid.set(cv2.CAP_PROP_FPS, 10)
-# fps = vid.get(cv2.CAP_PROP_FPS)
 
 
 camera_lock = threading.Lock()
 
 
 def read():
+    # Continuously grab frames so the OS-side capture queue never backs up;
+    # without this, retrieve() returns stale frames when CPU is busy elsewhere.
     while True:
         with camera_lock:
             ret = vid.grab()
-        # Note that sleep is much less than frame speed which is about 0.02. The reason is when CPU is doing sth else, frames are qued and we should empty them very fast without much sleep.
-        # sleep(0.001)
         if not ret:
             break
 
@@ -85,7 +82,6 @@ class RobotHandler(threading.Thread):
             message = json.loads(message)
 
             message_type = message["type"]
-            # print(f"A request from robot: {message['rid']}")
 
             response = {}
             to_all = False
@@ -138,9 +134,7 @@ class RobotHandler(threading.Thread):
 
     def read_msg(self):
         msg_length = int(self.recv_all(10))
-        # print("read_msg len: ", msg_length)
         msg = self.recv_all(msg_length)
-        # print("read msg: ", msg)
         return msg.decode()
 
     def send_msg(self, msg, to_all=False):
@@ -149,15 +143,11 @@ class RobotHandler(threading.Thread):
                 robot_handler.send_msg(msg)
             return
 
-        # print("Sending message to: ", self.rid)
         data = json.dumps(msg).encode()
         data_length = len(data)
-        # print("Sending message: ", str(data_length).encode().rjust(10, b"0"), data)
         self.socket.send(str(data_length).encode().rjust(10, b"0") + data)
 
     def get_neighbors(self, my_id, ids, locations):
-        # TODO: locations is a dict, might be faster with other methods
-        # TODO: Implement on this side, not robot's
         neighbors = []
 
         vor = Voronoi(locations)
@@ -190,30 +180,6 @@ class RobotHandler(threading.Thread):
         except QhullError:
             return float("inf")
         regions, vertices = limit_voronoi_to_domain(vor, domain)
-        # show = True
-        # import matplotlib.pyplot as plt
-
-        # if show:
-        #     fig, ax = plt.subplots()
-        #     vor = Voronoi(centroids)
-        #     regions, vertices = limit_voronoi_to_domain(vor, self.domain)
-        #     voronoi_plot_2d(vor, ax, self.domain)
-        #     # visulizae_voronoi_partitions(vor, regions, vertices)
-        #     visualize_density_function(
-        #         self.density_func, self.domain, ax=ax, show=False
-        #     )
-        #     # ax.scatter(
-        #     #     new_centroids[:, 0],
-        #     #     new_centroids[:, 1],
-        #     #     c="blue",
-        #     #     marker="x",
-        #     #     label="Iteration {}".format(iteration + 1),
-        #     # )
-        #     print("Showing: ")
-        #     print("centroids:")
-        #     print(centroids)
-        #     fig.legend()
-        #     plt.show()
         total_cost = 0
         for i, region in enumerate(regions):
             center = centroids[i]
@@ -230,26 +196,21 @@ class RobotHandler(threading.Thread):
             vor = Voronoi(np.vstack((center, neighbors)))
             regions, vertices = limit_voronoi_to_domain(vor, domain)
 
-            # TODO: SEE THIS LINK: https://stackoverflow.com/questions/21339448/how-to-get-list-of-points-inside-a-polygon-in-python
             region = regions[0]
             partition = vertices[region]
 
-            # TODO: Compare this lib with shapely, and also consider many other places that I have used .contains() .
-            p = Path(partition)  # make a polygon
+            p = Path(partition)
             mask = p.contains_points(all_candidates)
             return all_candidates[mask]
 
-        # NOTE: Input limited candidates are all candidates
         limited_candidates = limit_candidates(limited_candidates, center, neighbors)
 
-        # TODO: IMPORTANT: Increase speed, by finding the nearest density centers, and then only considering them.
         centroids = np.vstack((center, neighbors))
         best_cost = self.calculate_my_cost(centroids)
         print("Finding a new swap for center", center, ". Current cost: ", best_cost)
         for candidate in limited_candidates:
             if any((centroids == candidate).all(axis=1)):
                 continue
-            # for candidate in tqdm(candidates):
             centroids_copy = centroids.copy()
             centroids_copy[0] = candidate
             cost = self.calculate_my_cost(centroids_copy)
@@ -260,13 +221,10 @@ class RobotHandler(threading.Thread):
                     )
                 )
                 return True, cost, candidate
-        print("Didn't found a swap")
+        print("Didn't find a swap")
         return False, best_cost, center
 
     def get_info(self):
-        # print("Waiting for lock in get info")
-        # with camera_lock:
-        #     print("Got lock")
         try:
             ret, frame = vid.retrieve()
             ids, locations, headings = localize_fast(frame)
@@ -282,9 +240,6 @@ class RobotHandler(threading.Thread):
             return None, None, None
 
     def get_location(self):
-        # print("Waiting for lock in get loc")
-        # with camera_lock:
-        #     print("Got lock")
         try:
             ret, frame = vid.retrieve()
             cv2.imwrite("a.jpg", frame)
@@ -327,21 +282,16 @@ def server_program():
 
     server_socket.listen(10)
     while True:
-        # configure how many client the server can listen simultaneously
         try:
-            client_socket, address = server_socket.accept()  # accept new connection
+            client_socket, address = server_socket.accept()
         except:
             print("Not accepting new clients anymore")
             break
 
         print(f"Connection from: {str(address)}, starting a new thread")
-        # TODO: Check if I should somehow make this daemon
         robot_handler = RobotHandler(client_socket, len(robot_handlers))
         robot_handlers.append(robot_handler)
         robot_handler.start()
-        # from time import sleep
-        # sleep(0.1)
-        # break
 
     while True:
         try:
@@ -355,7 +305,7 @@ def server_program():
             break
 
     print("Closing sockets")
-    server_socket.close()  # close the connection
+    server_socket.close()
     for robot_handler in robot_handlers:
         robot_handler.close()
         robot_handler.stop()
