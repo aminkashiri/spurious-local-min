@@ -7,7 +7,7 @@ A research project on the **multi-robot coverage control problem**: given a team
 
 <!-- ![Demo](output.gif) -->
 <p align="center">
-  <img src="output.gif" alt="Demo" />
+  <img src="media/output.gif" alt="Demo" />
 </p>
 
 
@@ -33,7 +33,7 @@ The project has **three components**:
 
 | Lloyd's algorithm equilibrium | Configuration found by the proposed controller |
 |:---:|:---:|
-| ![bad](openshot_assets/extremely_bad_white.png) | ![optimal](openshot_assets/optimal_white.png) |
+| ![bad](media/extremely_bad_white.png) | ![optimal](media/optimal_white.png) |
 
 
 ---
