@@ -9,3 +9,6 @@ local_search/.python-version
 
 calibration/saved_chessboard/
 openshot_assets/
+
+# Paper PDFs (not redistributable here)
+Multi-Robot_Coverage_Control_With_Bounded_Suboptimality_Guarantees.pdf

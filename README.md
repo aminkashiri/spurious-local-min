@@ -2,7 +2,7 @@
 
 A research project on the **multi-robot coverage control problem**: given a team of robots and an environment with a known importance density, drive the robots to a configuration that minimizes the coverage cost. The standard gradient-based controller (Lloyd's algorithm) is known to be locally stable, but this work shows it can converge to configurations that are **arbitrarily worse than the global optimum**, and introduces a new controller with a **provable 25-approximation guarantee**.
 
-📄 Paper: [IEEE Control Systems Letters, 2024](https://ieeexplore.ieee.org/abstract/document/10909188) · [PDF](Optimality_Stability_of_Centroidal_Voronoi_Tessellations.pdf) — Kashiri & Yazıcıoğlu, Northeastern University
+📄 Paper: [IEEE Control Systems Letters, 2024](https://ieeexplore.ieee.org/abstract/document/10909188) — Kashiri & Yazıcıoğlu, Northeastern University
 
 
 <!-- ![Demo](output.gif) -->
